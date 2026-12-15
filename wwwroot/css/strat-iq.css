@@ -132,7 +132,7 @@
     }
 }
 
-:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+:is(a, button, input, select, summary, textarea, [tabindex]):focus-visible {
     outline: var(--strat-focus-width) solid var(--strat-color-interactive);
     outline-offset: var(--strat-focus-offset);
 }

@@ -1,5 +1,93 @@
 @page "/anti-strat"
+@using System.Globalization
+@using Cloud9.Scouting
 
 <PageTitle>Anti-Strat Intelligence | STRAT//IQ</PageTitle>
 
 <MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">Anti-Strat Intelligence</MudText>
+
+<section class="scouting-report" aria-labelledby="scouting-report-title">
+    <header class="scouting-report-header strat-glass">
+        <div>
+            <h2 id="scouting-report-title">Opponent Scouting Report</h2>
+            <p class="scouting-opponent">@Report.Opponent</p>
+            <p class="scouting-context">@Report.Map · @Report.Side · @FormatDate(Report.PeriodStart) – @FormatDate(Report.PeriodEnd)</p>
+        </div>
+        <span class="scouting-badge">Demo data</span>
+    </header>
+
+    <dl class="scouting-metrics">
+        <div>
+            <dt>Matches analyzed</dt>
+            <dd class="strat-metric">@Report.Matches.Count</dd>
+        </div>
+        <div>
+            <dt>Rounds reviewed</dt>
+            <dd class="strat-metric">@Report.Coverage.Count<span> / @Report.Coverage.Total</span></dd>
+        </div>
+        <div>
+            <dt>Round coverage</dt>
+            <dd class="strat-metric">@Report.Coverage.Percentage</dd>
+        </div>
+        <div>
+            <dt>High-priority findings</dt>
+            <dd class="strat-metric">@Report.HighPriorityCount</dd>
+        </div>
+    </dl>
+    <p class="scouting-note">All matches and events in this report are synthetic. Coverage counts reviewed opponent-defense rounds. Each finding lists its own eligible rounds.</p>
+
+    <section class="scouting-findings" aria-labelledby="scouting-findings-title">
+        <h2 id="scouting-findings-title">Scouting findings</h2>
+
+        @foreach (var finding in Report.Findings)
+        {
+            <article class="scouting-finding">
+                <header class="scouting-finding-header">
+                    <h3>@finding.Title</h3>
+                    <span class="scouting-badge" data-priority="@finding.Priority">@finding.Priority priority</span>
+                </header>
+
+                <dl class="scouting-finding-metrics">
+                    <div>
+                        <dt>Frequency</dt>
+                        <dd><span class="strat-number">@finding.Frequency.Percentage</span> · @finding.Frequency.Count of @finding.Frequency.Total eligible rounds</dd>
+                    </div>
+                    <div>
+                        <dt>Confidence</dt>
+                        <dd><strong>@finding.Confidence</strong> · @finding.ConfidenceReason</dd>
+                    </div>
+                </dl>
+
+                <p class="scouting-observation">@finding.Observation</p>
+
+                <div class="scouting-response">
+                    <h4>Suggested response</h4>
+                    <p>@finding.SuggestedResponse</p>
+                </div>
+
+                <details class="scouting-evidence">
+                    <summary>Evidence examples (@finding.Evidence.Count)</summary>
+                    <ul>
+                        @foreach (var evidence in finding.Evidence)
+                        {
+                            <li>
+                                <div class="scouting-evidence-header">
+                                    <strong>@evidence.Match.Name</strong>
+                                    <span class="strat-number">Round @evidence.Round · @evidence.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed</span>
+                                </div>
+                                <p class="scouting-context">@Report.Map · @FormatDate(evidence.Match.Date) · Demo data</p>
+                                <p>@evidence.Note</p>
+                            </li>
+                        }
+                    </ul>
+                </details>
+            </article>
+        }
+    </section>
+</section>
+
+@code {
+    private static OpponentScoutingReport Report => MockOpponentScoutingReport.Report;
+
+    private static string FormatDate(DateOnly date) => date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+}
