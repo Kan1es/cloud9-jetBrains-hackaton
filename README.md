@@ -39,3 +39,5 @@ dotnet run --project src/Cloud9/Cloud9.csproj --no-launch-profile -- read-grid-f
 ```
 
 Команда читает Zstandard потоком и разбирает каждую строку как JSON в UTF-8. Ошибка JSON содержит номер строки. При ошибке команда завершает работу с ненулевым кодом.
+
+[Разбор реальных событий серии G2 Esports — Cloud9](docs/grid-match-analysis.md)
