@@ -1,39 +1,52 @@
 @inherits LayoutComponentBase
 
-<MudThemeProvider />
+<MudThemeProvider Theme="@StratIqTheme.Instance" IsDarkMode="@_isMidnightMode" ObserveSystemDarkModeChange="false" />
 <MudPopoverProvider />
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<MudLayout>
-    <MudAppBar Color="Color.Surface" Elevation="0" Class="border-b border-solid mud-border-lines-default">
-        <MudIconButton Icon="@Icons.Material.Filled.Menu"
-                       Color="Color.Inherit"
-                       Edge="Edge.Start"
-                       OnClick="ToggleSidebar"
-                       aria-label="Toggle navigation"
-                       aria-controls="main-sidebar"
-                       aria-expanded="@(_sidebarOpen ? "true" : "false")" />
-        <MudText Typo="Typo.h6" HtmlTag="span" Class="ml-2">Cloud9</MudText>
-    </MudAppBar>
+<div class="workspace">
+    <MudLayout>
+        <MudAppBar Elevation="0" Class="strat-glass workspace-app-bar">
+            <MudIconButton Icon="@Icons.Material.Filled.Menu"
+                           Color="Color.Inherit"
+                           Edge="Edge.Start"
+                           Class="workspace-control"
+                           OnClick="ToggleSidebar"
+                           aria-label="Toggle navigation"
+                           aria-controls="main-sidebar"
+                           aria-expanded="@(_sidebarOpen ? "true" : "false")" />
+            <MudText Typo="Typo.h6" HtmlTag="span" Class="ml-2">Cloud9</MudText>
+        </MudAppBar>
 
-    <MudDrawer id="main-sidebar"
-               @bind-Open="_sidebarOpen"
-               Variant="DrawerVariant.Responsive"
-               Breakpoint="Breakpoint.Md"
-               ClipMode="DrawerClipMode.Always"
-               Elevation="0"
-               Class="border-r border-solid mud-border-lines-default"
-               inert="@(!_sidebarOpen)">
-        <Sidebar />
-    </MudDrawer>
+        <MudDrawer id="main-sidebar"
+                   @bind-Open="_sidebarOpen"
+                   Variant="DrawerVariant.Responsive"
+                   Breakpoint="Breakpoint.Md"
+                   ClipMode="DrawerClipMode.Always"
+                   Elevation="0"
+                   Class="strat-glass workspace-sidebar"
+                   inert="@(!_sidebarOpen)">
+            <Sidebar />
+            <div class="workspace-sidebar-footer">
+                <MudButton Color="Color.Inherit"
+                           FullWidth="true"
+                           Class="workspace-control"
+                           StartIcon="@(_isMidnightMode ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)"
+                           OnClick="ToggleTheme"
+                           aria-label="@($"Switch to {NextThemeName}")">
+                    @NextThemeName
+                </MudButton>
+            </div>
+        </MudDrawer>
 
-    <MudMainContent>
-        <main class="px-4 px-md-6">
-            @Body
-        </main>
-    </MudMainContent>
-</MudLayout>
+        <MudMainContent>
+            <main class="workspace-content">
+                @Body
+            </main>
+        </MudMainContent>
+    </MudLayout>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
@@ -43,6 +56,11 @@
 
 @code {
     private bool _sidebarOpen = true;
+    private bool _isMidnightMode = true;
+
+    private string NextThemeName => _isMidnightMode ? "Cloud Mode" : "Midnight Mode";
 
     private void ToggleSidebar() => _sidebarOpen = !_sidebarOpen;
+
+    private void ToggleTheme() => _isMidnightMode = !_isMidnightMode;
 }
