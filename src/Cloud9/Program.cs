@@ -3,7 +3,14 @@ using Cloud9.Grid;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+var readGridFile = args is [GridReadCommand.Name, ..];
+if (readGridFile && args.Length != 2)
+{
+    Console.Error.WriteLine($"Usage: {GridReadCommand.Name} <file.jsonl.zst>");
+    return 2;
+}
+
+var builder = WebApplication.CreateBuilder(readGridFile ? [] : args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -20,8 +27,17 @@ builder.Services.AddOptions<GridOptions>()
     })
     .Validate(options => !string.IsNullOrWhiteSpace(options.DataPath), "Grid:DataPath must be set.")
     .ValidateOnStart();
+builder.Services.AddSingleton<GridJsonlReader>();
 
 var app = builder.Build();
+
+if (readGridFile)
+{
+    await using (app)
+    {
+        return await GridReadCommand.RunAsync(app.Services, args[1]);
+    }
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -45,4 +61,5 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-app.Run();
+await app.RunAsync();
+return 0;
