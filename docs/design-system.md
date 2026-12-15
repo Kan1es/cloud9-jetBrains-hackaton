@@ -120,7 +120,7 @@ Liquid Glass применяется к навигации, панели филь
 
 ## Этап 3. Тема в Blazor
 
-Палитры MudBlazor определены в [StratIqTheme.cs](../Components/Layout/StratIqTheme.cs). Общие переменные `--strat-*` и классы `strat-glass`, `strat-number` и `strat-metric` находятся в [strat-iq.css](../wwwroot/css/strat-iq.css). Для цветов компонентов используем переменные темы, чтобы один и тот же компонент работал в обоих режимах.
+Палитры MudBlazor определены в [StratIqTheme.cs](../src/Cloud9/Components/Layout/StratIqTheme.cs). Общие переменные `--strat-*` и классы `strat-glass`, `strat-number` и `strat-metric` находятся в [strat-iq.css](../src/Cloud9/wwwroot/css/strat-iq.css). Для цветов компонентов используем переменные темы, чтобы один и тот же компонент работал в обоих режимах.
 
 Midnight Mode включается при открытии приложения. Кнопка внизу меню переключает тему для текущего сеанса и сохраняет выбор при переходах между страницами. Шрифты хранятся в проекте. [Inter](https://rsms.me/inter/) · [JetBrains Mono](https://www.jetbrains.com/lp/mono/)
 
