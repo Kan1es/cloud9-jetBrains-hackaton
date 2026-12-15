@@ -18,3 +18,16 @@ dotnet run --project src/Cloud9/Cloud9.csproj --launch-profile http
 ```
 
 Откройте [http://localhost:5080](http://localhost:5080). Кнопка **Check MudBlazor** показывает уведомление и позволяет проверить интерактивность.
+
+## Локальные данные GRID
+
+`Grid:DataPath` в [appsettings.json](src/Cloud9/appsettings.json) указывает на каталог выгрузки. Путь `data/grid` считается от корня веб-проекта, поэтому при локальном запуске это `src/Cloud9/data/grid/`. Каталог исключён из Git и публикации приложения.
+
+Если выгрузка лежит в другом месте, задайте `Grid__DataPath` перед запуском.
+
+```powershell
+$env:Grid__DataPath = 'D:\Datasets\GRID'
+dotnet run --project src/Cloud9/Cloud9.csproj --launch-profile http
+```
+
+При запуске в `Development` приложение выводит фактический путь и наличие каталога в журнале. Демонстрационные отчёты доступны и с пустым каталогом.
