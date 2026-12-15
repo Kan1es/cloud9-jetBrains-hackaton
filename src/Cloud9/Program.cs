@@ -4,13 +4,21 @@ using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
 var readGridFile = args is [GridReadCommand.Name, ..];
+var importGridMetadata = args is [GridMetadataCommand.Name, ..];
 if (readGridFile && args.Length != 2)
 {
     Console.Error.WriteLine($"Usage: {GridReadCommand.Name} <file.jsonl.zst>");
     return 2;
 }
 
-var builder = WebApplication.CreateBuilder(readGridFile ? [] : args);
+if (importGridMetadata && args.Length != 1)
+{
+    Console.Error.WriteLine($"Usage: {GridMetadataCommand.Name}");
+    return 2;
+}
+
+var runGridCommand = readGridFile || importGridMetadata;
+var builder = WebApplication.CreateBuilder(runGridCommand ? [] : args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -24,18 +32,27 @@ builder.Services.AddOptions<GridOptions>()
         {
             options.DataPath = Path.GetFullPath(options.DataPath, builder.Environment.ContentRootPath);
         }
+
+        if (!string.IsNullOrWhiteSpace(options.DatabasePath))
+        {
+            options.DatabasePath = Path.GetFullPath(options.DatabasePath, builder.Environment.ContentRootPath);
+        }
     })
     .Validate(options => !string.IsNullOrWhiteSpace(options.DataPath), "Grid:DataPath must be set.")
+    .Validate(options => !string.IsNullOrWhiteSpace(options.DatabasePath), "Grid:DatabasePath must be set.")
     .ValidateOnStart();
 builder.Services.AddSingleton<GridJsonlReader>();
+builder.Services.AddSingleton<GridMetadataImporter>();
 
 var app = builder.Build();
 
-if (readGridFile)
+if (runGridCommand)
 {
     await using (app)
     {
-        return await GridReadCommand.RunAsync(app.Services, args[1]);
+        return readGridFile
+            ? await GridReadCommand.RunAsync(app.Services, args[1])
+            : GridMetadataCommand.Run(app.Services);
     }
 }
 

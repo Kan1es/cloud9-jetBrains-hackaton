@@ -41,3 +41,13 @@ dotnet run --project src/Cloud9/Cloud9.csproj --no-launch-profile -- read-grid-f
 Команда читает Zstandard потоком и разбирает каждую строку как JSON в UTF-8. Ошибка JSON содержит номер строки. При ошибке команда завершает работу с ненулевым кодом.
 
 [Разбор реальных событий серии G2 Esports — Cloud9](docs/grid-match-analysis.md)
+
+### Импорт справочников GRID
+
+В корне выгрузки `Grid:DataPath` должны быть `meta/teams.csv`, `meta/players.csv`, `meta/games.csv` и `meta/rosters.csv`.
+
+```bash
+dotnet run --project src/Cloud9/Cloud9.csproj --no-launch-profile -- import-grid-metadata
+```
+
+Команда импортирует только строки VALORANT (`title = 'val'`). Четыре таблицы обновляются в одной транзакции. База по умолчанию хранится в `src/Cloud9/data/grid/grid.duckdb`. Путь можно переопределить через `Grid__DatabasePath`. Для связи карт и составов используйте `series_id`, `game_id` и `session`.
