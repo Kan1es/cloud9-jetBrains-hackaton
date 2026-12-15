@@ -1,5 +1,6 @@
 .workspace ::deep .workspace-app-bar {
     border-block-end: var(--strat-glass-border-width) solid var(--strat-color-border);
+    transition-duration: var(--strat-motion-panel);
 }
 
 .workspace ::deep .workspace-sidebar {
@@ -7,7 +8,7 @@
     box-shadow: var(--strat-glass-shadow);
 }
 
-.workspace ::deep .workspace-sidebar,
+.workspace ::deep .workspace-sidebar.mud-drawer:not(.mud-drawer--initial),
 .workspace ::deep .mud-main-content {
     transition-duration: var(--strat-motion-panel);
 }
@@ -28,6 +29,19 @@
 
 .workspace ::deep .workspace-sidebar .mud-typography-overline {
     color: var(--strat-color-text-muted);
+}
+
+.workspace ::deep .workspace-navigation,
+.workspace ::deep .workspace-navigation > .mud-focus-trap-child-container {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+}
+
+.workspace-navigation-header {
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--strat-space-2) var(--strat-space-3) 0;
 }
 
 .workspace-sidebar-footer {

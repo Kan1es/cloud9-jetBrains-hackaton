@@ -113,6 +113,23 @@
         --strat-motion-state: 0ms;
         --strat-motion-panel: 0ms;
     }
+
+    .mud-drawer-overlay {
+        transition: none;
+    }
+
+    .mud-drawer-overlay .mud-overlay-scrim {
+        animation: none;
+    }
+
+    .mud-ripple-effect {
+        visibility: hidden;
+    }
+
+    .mud-snackbar {
+        /* MudBlazor sets the snackbar animation inline. */
+        animation: none !important;
+    }
 }
 
 :is(a, button, input, select, textarea, [tabindex]):focus-visible {

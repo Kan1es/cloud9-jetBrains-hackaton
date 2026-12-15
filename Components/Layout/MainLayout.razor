@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject NavigationManager Navigation
 
 <MudThemeProvider Theme="@StratIqTheme.Instance" IsDarkMode="@_isMidnightMode" ObserveSystemDarkModeChange="false" />
 <MudPopoverProvider />
@@ -7,8 +8,9 @@
 
 <div class="workspace">
     <MudLayout>
-        <MudAppBar Elevation="0" Class="strat-glass workspace-app-bar">
-            <MudIconButton Icon="@Icons.Material.Filled.Menu"
+        <MudAppBar Elevation="0" Class="strat-glass workspace-app-bar" inert="@IsMobileNavigationOpen">
+            <MudIconButton @ref="_navigationToggle"
+                           Icon="@Icons.Material.Filled.Menu"
                            Color="Color.Inherit"
                            Edge="Edge.Start"
                            Class="workspace-control"
@@ -20,28 +22,49 @@
         </MudAppBar>
 
         <MudDrawer id="main-sidebar"
-                   @bind-Open="_sidebarOpen"
+                   Open="@_sidebarOpen"
+                   OpenChanged="SetSidebarOpen"
                    Variant="DrawerVariant.Responsive"
-                   Breakpoint="Breakpoint.Md"
+                   Breakpoint="SidebarBreakpoint"
+                   OnBreakpointChanged="UpdateSidebarBreakpoint"
                    ClipMode="DrawerClipMode.Always"
                    Elevation="0"
                    Class="strat-glass workspace-sidebar"
                    inert="@(!_sidebarOpen)">
-            <Sidebar />
-            <div class="workspace-sidebar-footer">
-                <MudButton Color="Color.Inherit"
-                           FullWidth="true"
-                           Class="workspace-control"
-                           StartIcon="@(_isMidnightMode ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)"
-                           OnClick="ToggleTheme"
-                           aria-label="@($"Switch to {NextThemeName}")">
-                    @NextThemeName
-                </MudButton>
-            </div>
+            <MudFocusTrap Disabled="@(!IsMobileNavigationOpen)"
+                          Class="workspace-navigation"
+                          role="@(IsMobileNavigationOpen ? "dialog" : null)"
+                          aria-modal="@(IsMobileNavigationOpen ? "true" : null)"
+                          aria-label="@(IsMobileNavigationOpen ? "Workspace navigation" : null)"
+                          @onkeydown="HandleNavigationKeyDown">
+                @if (IsMobileNavigationOpen)
+                {
+                    <div class="workspace-navigation-header">
+                        <MudIconButton Icon="@Icons.Material.Outlined.Close"
+                                       Color="Color.Inherit"
+                                       Class="workspace-control"
+                                       OnClick="CloseNavigation"
+                                       aria-label="Close navigation" />
+                    </div>
+                }
+
+                <Sidebar />
+
+                <div class="workspace-sidebar-footer">
+                    <MudButton Color="Color.Inherit"
+                               FullWidth="true"
+                               Class="workspace-control"
+                               StartIcon="@(_isMidnightMode ? Icons.Material.Outlined.LightMode : Icons.Material.Outlined.DarkMode)"
+                               OnClick="ToggleTheme"
+                               aria-label="@($"Switch to {NextThemeName}")">
+                        @NextThemeName
+                    </MudButton>
+                </div>
+            </MudFocusTrap>
         </MudDrawer>
 
         <MudMainContent>
-            <main class="workspace-content">
+            <main class="workspace-content" inert="@IsMobileNavigationOpen">
                 @Body
             </main>
         </MudMainContent>
@@ -55,12 +78,48 @@
 </div>
 
 @code {
-    private bool _sidebarOpen = true;
-    private bool _isMidnightMode = true;
+    private const Breakpoint SidebarBreakpoint = Breakpoint.Md;
 
+    private MudIconButton? _navigationToggle;
+    private bool _sidebarOpen = true;
+    private bool _sidebarIsOverlay;
+    private bool _isMidnightMode = true;
+    private bool _restoreNavigationFocus;
+    private string? _navigationOpenedAt;
+
+    private bool IsMobileNavigationOpen => _sidebarIsOverlay && _sidebarOpen;
     private string NextThemeName => _isMidnightMode ? "Cloud Mode" : "Midnight Mode";
 
-    private void ToggleSidebar() => _sidebarOpen = !_sidebarOpen;
+    private void UpdateSidebarBreakpoint(Breakpoint breakpoint) => _sidebarIsOverlay = breakpoint < SidebarBreakpoint;
+
+    private void ToggleSidebar() => SetSidebarOpen(!_sidebarOpen);
+
+    private void CloseNavigation() => SetSidebarOpen(false);
+
+    private void SetSidebarOpen(bool open)
+    {
+        // On navigation, FocusOnNavigate moves focus to the new heading.
+        _restoreNavigationFocus = !open && IsMobileNavigationOpen && Navigation.Uri == _navigationOpenedAt;
+        _sidebarOpen = open;
+        _navigationOpenedAt = IsMobileNavigationOpen ? Navigation.Uri : null;
+    }
+
+    private void HandleNavigationKeyDown(KeyboardEventArgs args)
+    {
+        if (IsMobileNavigationOpen && args.Key == "Escape")
+        {
+            CloseNavigation();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_restoreNavigationFocus && _navigationToggle is not null)
+        {
+            _restoreNavigationFocus = false;
+            await _navigationToggle.FocusAsync();
+        }
+    }
 
     private void ToggleTheme() => _isMidnightMode = !_isMidnightMode;
 }
