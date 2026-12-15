@@ -2,6 +2,8 @@
 
 Blazor Web App на .NET 10 с MudBlazor и режимом Interactive Server.
 
+[Дизайн-система STRAT//IQ](docs/design-system.md)
+
 ## Локальный запуск
 
 В корне репозитория выполните команду с установленным .NET 10 SDK.
