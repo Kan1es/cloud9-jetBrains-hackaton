@@ -5,12 +5,44 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<main>
-    @Body
-</main>
+<MudLayout>
+    <MudAppBar Color="Color.Surface" Elevation="0" Class="border-b border-solid mud-border-lines-default">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu"
+                       Color="Color.Inherit"
+                       Edge="Edge.Start"
+                       OnClick="ToggleSidebar"
+                       aria-label="Toggle navigation"
+                       aria-controls="main-sidebar"
+                       aria-expanded="@(_sidebarOpen ? "true" : "false")" />
+        <MudText Typo="Typo.h6" HtmlTag="span" Class="ml-2">Cloud9</MudText>
+    </MudAppBar>
+
+    <MudDrawer id="main-sidebar"
+               @bind-Open="_sidebarOpen"
+               Variant="DrawerVariant.Responsive"
+               Breakpoint="Breakpoint.Md"
+               ClipMode="DrawerClipMode.Always"
+               Elevation="0"
+               Class="border-r border-solid mud-border-lines-default"
+               inert="@(!_sidebarOpen)">
+        <Sidebar />
+    </MudDrawer>
+
+    <MudMainContent>
+        <main class="px-4 px-md-6">
+            @Body
+        </main>
+    </MudMainContent>
+</MudLayout>
 
 <div id="blazor-error-ui" data-nosnippet>
     An unhandled error has occurred.
     <a href="." class="reload">Reload</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private bool _sidebarOpen = true;
+
+    private void ToggleSidebar() => _sidebarOpen = !_sidebarOpen;
+}
