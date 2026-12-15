@@ -1,0 +1,37 @@
+.valorant-map-artwork {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.valorant-map-image {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    user-select: none;
+    opacity: 0.92;
+    filter: contrast(1.08) drop-shadow(0 0 1px light-dark(rgb(17 30 48 / 35%), rgb(125 211 252 / 25%)));
+}
+
+.valorant-map-site-label,
+.valorant-map-zone-label {
+    position: absolute;
+    top: var(--zone-y);
+    left: var(--zone-x);
+    transform: translate(-50%, -50%);
+    padding: 1px 5px;
+    border: 1px solid var(--strat-color-border);
+    border-radius: 3px;
+    background-color: var(--map-stage);
+    color: var(--strat-color-text-muted);
+    font: 600 clamp(0.45rem, 1.5cqw, 0.68rem) / 1.35 var(--strat-font-mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.valorant-map-site-label {
+    color: var(--strat-color-interactive);
+    font-size: clamp(0.75rem, 2.2cqw, 1.05rem);
+}

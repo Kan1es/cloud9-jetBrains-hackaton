@@ -1,3 +1,8 @@
+.scouting-map-preview {
+    max-inline-size: 70rem;
+    margin-block-end: var(--strat-space-6);
+}
+
 .scouting-report {
     display: grid;
     gap: var(--strat-space-4);

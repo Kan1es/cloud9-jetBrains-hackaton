@@ -1,0 +1,252 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<section class="tactical-map" aria-label="@Title" @ref="_map">
+    <header class="tactical-map-header">
+        <h2>@Title</h2>
+        @if (!string.IsNullOrWhiteSpace(MapLabel))
+        {
+            <p>@MapLabel</p>
+        }
+    </header>
+
+    <div class="tactical-map-workspace">
+        <div class="tactical-map-board">
+            <div class="tactical-map-stage">
+                <div class="tactical-map-tools strat-glass" role="group" aria-label="Map controls">
+                    <button type="button" data-map-action="zoom-out" aria-label="Zoom out" title="Zoom out" aria-disabled="true">
+                        <MudIcon Icon="@Icons.Material.Outlined.Remove" Size="Size.Small" />
+                    </button>
+                    <output data-map-scale aria-label="Map zoom">100%</output>
+                    <button type="button" data-map-action="zoom-in" aria-label="Zoom in" title="Zoom in">
+                        <MudIcon Icon="@Icons.Material.Outlined.Add" Size="Size.Small" />
+                    </button>
+                    <button type="button" data-map-action="reset" aria-label="Reset map view" title="Reset map view">
+                        <MudIcon Icon="@Icons.Material.Outlined.CenterFocusStrong" Size="Size.Small" />
+                    </button>
+                    <button type="button" data-map-action="fullscreen" aria-label="Full screen" title="Full screen" hidden>
+                        <span class="tactical-map-open-icon"><MudIcon Icon="@Icons.Material.Outlined.Fullscreen" Size="Size.Small" /></span>
+                        <span class="tactical-map-close-icon"><MudIcon Icon="@Icons.Material.Outlined.FullscreenExit" Size="Size.Small" /></span>
+                    </button>
+                </div>
+
+                <div class="tactical-map-viewport" data-map-viewport tabindex="0" role="region"
+                     aria-label="Map view. Use plus and minus to zoom, arrow keys to pan, and zero to reset.">
+                    <div class="tactical-map-scene" data-map-scene style="@SceneStyle">
+                        <div class="tactical-map-artwork" aria-hidden="true">@MapArtwork</div>
+                        @foreach (var layer in VisibleLayers)
+                        {
+                            @foreach (var item in layer.Events)
+                            {
+                                @if (item.Position is { } position)
+                                {
+                                    <button @key="item.Id" type="button" class="tactical-map-marker"
+                                            data-map-marker="@item.Id" data-layer="@layer.Id"
+                                            data-source="@PositionSource(item)"
+                                            style="@PositionStyle(position)"
+                                            aria-label="@($"{item.Title}, {item.Context}, {PositionSource(item)}")"
+                                            aria-pressed="@Pressed(IsSelected(item))" title="@item.Title"
+                                            @onclick="() => SelectEventAsync(item)">
+                                        <span class="tactical-map-symbol" aria-hidden="true"></span>
+                                    </button>
+                                }
+                            }
+                        }
+                    </div>
+                </div>
+                <p class="tactical-map-message" data-map-message role="status" hidden></p>
+            </div>
+
+            <ul class="tactical-map-legend" aria-label="Position legend">
+                <li data-source="Measured"><span class="tactical-map-symbol" aria-hidden="true"></span>Measured</li>
+                <li data-source="Estimated"><span class="tactical-map-symbol" aria-hidden="true"></span>Estimated</li>
+            </ul>
+        </div>
+
+        <div class="tactical-map-inspector" role="group" aria-label="Map events and layers">
+            <fieldset class="tactical-map-layers">
+                <legend>Layers</legend>
+                <div>
+                    @foreach (var layer in Layers)
+                    {
+                        <button @key="layer.Id" type="button" data-layer="@layer.Id" class="tactical-map-layer"
+                                aria-pressed="@Pressed(!_hiddenLayers.Contains(layer.Id))" @onclick="() => ToggleLayer(layer.Id)">
+                            <span class="tactical-map-layer-dot" aria-hidden="true"></span>@layer.Label
+                        </button>
+                    }
+                </div>
+            </fieldset>
+
+            <div class="tactical-map-selection" aria-live="polite">
+                @if (SelectedEvent is { } selected)
+                {
+                    <h3>@selected.Title</h3>
+                    <p class="tactical-map-meta">@selected.Context · @PositionSource(selected)</p>
+                    <p>@selected.Detail</p>
+                }
+                else
+                {
+                    <p>Select an event to inspect its position.</p>
+                }
+            </div>
+
+            <div class="tactical-map-events">
+                <h3>Events</h3>
+                @if (VisibleLayers.Any(layer => layer.Events.Count > 0))
+                {
+                    <ul>
+                        @foreach (var layer in VisibleLayers)
+                        {
+                            @foreach (var item in layer.Events)
+                            {
+                                <li @key="item.Id">
+                                    <button type="button" data-layer="@layer.Id" data-source="@PositionSource(item)"
+                                            aria-pressed="@Pressed(IsSelected(item))" @onclick="() => SelectEventAsync(item)">
+                                        <span class="tactical-map-symbol" aria-hidden="true"></span>
+                                        <span>
+                                            <strong>@item.Title</strong>
+                                            <span class="tactical-map-meta">@item.Context · @PositionSource(item)</span>
+                                        </span>
+                                    </button>
+                                </li>
+                            }
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="tactical-map-meta">No events in the visible layers.</p>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter] public string Title { get; set; } = "Tactical map";
+
+    [Parameter] public string? MapLabel { get; set; }
+
+    [Parameter] public RenderFragment? MapArtwork { get; set; }
+
+    [Parameter] public double AspectRatio { get; set; } = 8d / 5d;
+
+    [Parameter, EditorRequired] public IReadOnlyList<TacticalMapLayer> Layers { get; set; } = [];
+
+    private readonly HashSet<string> _hiddenLayers = new(StringComparer.Ordinal);
+    private ElementReference _map;
+    private IJSObjectReference? _controls;
+    private string? _selectedEventId;
+    private bool _disposed;
+
+    private IEnumerable<TacticalMapLayer> VisibleLayers => Layers.Where(layer => !_hiddenLayers.Contains(layer.Id));
+
+    private string SceneStyle => FormattableString.Invariant($"--map-aspect: {AspectRatio};");
+
+    private TacticalMapEvent? SelectedEvent => VisibleLayers.SelectMany(layer => layer.Events).FirstOrDefault(IsSelected);
+
+    protected override void OnParametersSet()
+    {
+        _hiddenLayers.RemoveWhere(id => !Layers.Any(layer => layer.Id == id));
+        ClearHiddenSelection();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var path = Assets["Components/Maps/TacticalMap.razor.js"];
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", $"./{path}");
+            if (_disposed)
+            {
+                return;
+            }
+
+            var controls = await module.InvokeAsync<IJSObjectReference>("attach", _map);
+            if (_disposed)
+            {
+                await DisposeControlsAsync(controls);
+                return;
+            }
+
+            _controls = controls;
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser disconnected before the map finished initializing.
+        }
+    }
+
+    private void ToggleLayer(string id)
+    {
+        if (!_hiddenLayers.Remove(id))
+        {
+            _hiddenLayers.Add(id);
+        }
+
+        ClearHiddenSelection();
+    }
+
+    private void ClearHiddenSelection()
+    {
+        if (SelectedEvent is null)
+        {
+            _selectedEventId = null;
+        }
+    }
+
+    private bool IsSelected(TacticalMapEvent item) => item.Id == _selectedEventId;
+
+    private async Task SelectEventAsync(TacticalMapEvent item)
+    {
+        _selectedEventId = item.Id;
+        if (item.Position is not null && _controls is not null)
+        {
+            try
+            {
+                await _controls.InvokeVoidAsync("reveal", item.Id);
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private static string PositionSource(TacticalMapEvent item) => item.Position switch
+    {
+        null => "Position unavailable",
+        { IsEstimated: true } => "Estimated",
+        _ => "Measured"
+    };
+
+    private static string PositionStyle(TacticalMapPosition position) =>
+        FormattableString.Invariant($"--map-x: {position.X * 100}%; --map-y: {position.Y * 100}%");
+
+    private static string Pressed(bool pressed) => pressed ? "true" : "false";
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_controls is not null)
+        {
+            await DisposeControlsAsync(_controls);
+        }
+    }
+
+    private static async ValueTask DisposeControlsAsync(IJSObjectReference controls)
+    {
+        try
+        {
+            await controls.InvokeVoidAsync("dispose");
+            await controls.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

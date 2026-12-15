@@ -1,10 +1,19 @@
 @page "/anti-strat"
 @using System.Globalization
+@using Cloud9.Components.Maps
 @using Cloud9.Scouting
 
 <PageTitle>Anti-Strat Intelligence | STRAT//IQ</PageTitle>
 
 <MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">Anti-Strat Intelligence</MudText>
+
+<div class="scouting-map-preview">
+    <TacticalMap MapLabel="Ascent · Calibrated GRID coordinates · Demo data"
+                 AspectRatio="@MockScoutingMap.Map.AspectRatio"
+                 Layers="@MockScoutingMap.Layers">
+        <MapArtwork><ValorantMapArtwork Map="@MockScoutingMap.Map" /></MapArtwork>
+    </TacticalMap>
+</div>
 
 <section class="scouting-report" aria-labelledby="scouting-report-title">
     <header class="scouting-report-header strat-glass">

@@ -1,0 +1,74 @@
+.training-schematic {
+    --plan-floor: light-dark(#dce9f3, #172c40);
+    --plan-line: light-dark(#6689a3, #52738d);
+    --plan-wall: light-dark(#afc7d9, #263d54);
+    --plan-site: light-dark(#c2e0ee, #1a3b50);
+    --plan-boundary: polygon(3% 20%, 15% 20%, 15% 8%, 37% 8%, 37% 17%, 58% 17%,
+        58% 8%, 86% 8%, 86% 22%, 96% 22%, 96% 59%, 91% 59%, 91% 85%, 73% 85%, 73% 94%,
+        49% 94%, 49% 85%, 32% 85%, 32% 94%, 8% 94%, 8% 64%, 3% 64%);
+    position: absolute;
+    inset: 0;
+}
+
+.training-boundary,
+.training-boundary::after {
+    position: absolute;
+    inset: 0;
+    clip-path: var(--plan-boundary);
+    background: var(--plan-line);
+}
+
+.training-boundary::after {
+    content: "";
+    transform: scale(0.992, 0.986);
+    background: var(--plan-floor);
+}
+
+.training-site,
+.training-wall,
+.training-block {
+    position: absolute;
+    border: 1px solid var(--plan-line);
+}
+
+.training-site {
+    background: var(--plan-site);
+    border-style: dashed;
+}
+
+.training-site-a { inset: 12% 66% 64% 16%; }
+.training-site-b { inset: 12% 15% 65% 68%; }
+
+.training-wall,
+.training-block {
+    background: repeating-linear-gradient(135deg, var(--plan-wall) 0 5px, var(--plan-floor) 5px 8px);
+}
+
+.training-wall-west { inset: 48% 64% 36% 3%; }
+.training-wall-east { inset: 33% 36% 36% 61%; }
+.training-wall-mid { inset: 60% 48% 23% 38%; }
+.training-wall-lower { inset: 80% 31% 15% 52%; }
+.training-block-a { inset: 58% 70% 31% 25%; }
+.training-block-b { inset: 52% 12% 39% 83%; }
+.training-block-mid { inset: 23% 47% 70% 44%; }
+
+.training-site-label,
+.training-zone-label {
+    position: absolute;
+    top: var(--zone-y);
+    left: var(--zone-x);
+    transform: translate(-50%, -50%);
+    padding: 1px 5px;
+    border-radius: 3px;
+    background-color: var(--map-stage);
+    color: var(--strat-color-text);
+    font: 600 clamp(0.45rem, 1.8cqw, 0.7rem) / 1.4 var(--strat-font-mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.training-site-label {
+    color: var(--strat-color-interactive);
+    font-size: clamp(0.9rem, 3cqw, 1.35rem);
+}

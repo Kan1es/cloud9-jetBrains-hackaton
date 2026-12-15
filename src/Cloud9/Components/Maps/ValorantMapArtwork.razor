@@ -1,0 +1,24 @@
+<div class="valorant-map-artwork">
+    <img class="valorant-map-image" src="@Assets[Map.ImagePath]" alt="" draggable="false" />
+
+    @if (ShowCallouts && Map.Callouts is { Count: > 0 } callouts)
+    {
+        @foreach (var callout in callouts)
+        {
+            var position = Map.WorldToNormalized(callout.WorldX, callout.WorldY);
+            <span class="@(callout.IsSite ? "valorant-map-site-label" : "valorant-map-zone-label")"
+                  style="@CalloutStyle(position)">
+                @callout.Label
+            </span>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ValorantMapDefinition Map { get; set; } = default!;
+
+    [Parameter] public bool ShowCallouts { get; set; } = true;
+
+    private static string CalloutStyle(TacticalMapPosition position) =>
+        FormattableString.Invariant($"--zone-x: {position.X * 100}%; --zone-y: {position.Y * 100}%");
+}
