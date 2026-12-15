@@ -28,9 +28,15 @@ internal sealed record ScoutingFinding(
     string ConfidenceReason,
     string Observation,
     string SuggestedResponse,
-    IReadOnlyList<ScoutingEvidence> Evidence);
+    IReadOnlyList<ScoutingEvidence> Evidence,
+    string? PrimaryMapEventId = null);
 
-internal sealed record ScoutingEvidence(ScoutingMatch Match, int Round, TimeSpan Elapsed, string Note);
+internal sealed record ScoutingEvidence(
+    ScoutingMatch Match,
+    int Round,
+    TimeSpan Elapsed,
+    string Note,
+    string? MapEventId = null);
 
 internal readonly record struct RoundSample(int Count, int Total)
 {

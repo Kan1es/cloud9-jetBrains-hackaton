@@ -25,10 +25,11 @@ internal static class MockOpponentScoutingReport
                 SuggestedResponse: "Show light presence at B Main and wait for the first defensive cast. Clear the setup with utility before committing players through the choke.",
                 Evidence:
                 [
-                    new(MeridianMatch, 3, TimeSpan.FromSeconds(8), "B Main utility cast recorded."),
-                    new(VectorMatch, 8, TimeSpan.FromSeconds(11), "B Main utility cast recorded."),
-                    new(DawnMatch, 10, TimeSpan.FromSeconds(13), "Second defensive cast recorded before the attackers committed.")
-                ]),
+                    new(MeridianMatch, 3, TimeSpan.FromSeconds(8), "B Main utility cast recorded.", "b-cast-molly"),
+                    new(VectorMatch, 8, TimeSpan.FromSeconds(11), "B Main utility cast recorded.", "b-place-smoke"),
+                    new(DawnMatch, 10, TimeSpan.FromSeconds(13), "Second defensive cast recorded before the attackers committed.", "b-followup")
+                ],
+                PrimaryMapEventId: "b-place-molly"),
             new(
                 Title: "Early Operator hold toward Mid",
                 Priority: ScoutingPriority.Medium,
@@ -39,9 +40,10 @@ internal static class MockOpponentScoutingReport
                 SuggestedResponse: "Contest Mid with a smoke or flash and a player ready to trade. Keep the opener flexible until the sightline is confirmed.",
                 Evidence:
                 [
-                    new(HarborMatch, 5, TimeSpan.FromSeconds(14), "Active Operator recorded at Mid."),
-                    new(SummitMatch, 9, TimeSpan.FromSeconds(18), "Active Operator recorded on the Mid sightline.")
-                ]),
+                    new(HarborMatch, 5, TimeSpan.FromSeconds(14), "Active Operator recorded at Mid.", "mid-hold"),
+                    new(SummitMatch, 9, TimeSpan.FromSeconds(18), "Active Operator recorded on the Mid sightline.", "mid-reposition")
+                ],
+                PrimaryMapEventId: "mid-hold"),
             new(
                 Title: "Possible A-to-B rotation after early B pressure",
                 Priority: ScoutingPriority.Medium,
@@ -52,8 +54,9 @@ internal static class MockOpponentScoutingReport
                 SuggestedResponse: "Keep one player gathering A-side information while applying B pressure. Review the later position samples before committing to a rotation call.",
                 Evidence:
                 [
-                    new(VectorMatch, 4, TimeSpan.FromSeconds(28), "Later position sample suggests movement from A toward B."),
+                    new(VectorMatch, 4, TimeSpan.FromSeconds(28), "Later position sample traces defender rotation through Spawn toward B.", "a-to-b-rot-end"),
                     new(DawnMatch, 7, TimeSpan.FromSeconds(32), "Position change toward B inferred from two samples.")
-                ])
+                ],
+                PrimaryMapEventId: "a-to-b-rot-end")
         ]);
 }

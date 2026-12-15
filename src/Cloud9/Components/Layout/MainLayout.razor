@@ -6,7 +6,7 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<div class="workspace">
+<div class="workspace" data-theme="@(_isMidnightMode ? "midnight" : "cloud")">
     <MudLayout>
         <MudAppBar Elevation="0" Class="strat-glass workspace-app-bar" inert="@IsMobileNavigationOpen">
             <MudIconButton @ref="_navigationToggle"

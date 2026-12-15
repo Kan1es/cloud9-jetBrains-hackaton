@@ -1,6 +1,6 @@
 .tactical-map {
-    --map-grid: light-dark(rgb(76 114 146 / 17%), rgb(112 156 190 / 15%));
-    --map-stage: light-dark(#eaf2f8, #0b1725);
+    --map-grid: light-dark(rgb(76 114 146 / 14%), rgb(112 156 190 / 12%));
+    --map-stage: light-dark(#e6f0f8, #070e1a);
     --map-signal: var(--strat-color-interactive);
     container-type: inline-size;
     min-inline-size: 0;
@@ -36,15 +36,16 @@
     gap: var(--strat-space-4);
 }
 
-@container (min-width: 46rem) {
+@container (min-width: 52rem) {
     .tactical-map-workspace {
-        grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.35fr);
+        grid-template-columns: minmax(0, 1fr) minmax(16.5rem, 0.38fr);
         align-items: start;
     }
 }
 
 .tactical-map-board,
-.tactical-map-inspector {
+.tactical-map-inspector,
+.tactical-map-inspector-main {
     min-inline-size: 0;
 }
 
@@ -56,15 +57,16 @@
     display: grid;
     place-items: center;
     container-type: size;
-    block-size: clamp(18rem, 44vw, 34rem);
+    block-size: clamp(24rem, 52vh, 42rem);
     overflow: clip;
     border: 1px solid var(--strat-color-border);
     border-radius: var(--strat-radius-control);
     background-color: var(--map-stage);
-    background-image: linear-gradient(90deg, var(--map-grid) 1px, transparent 1px),
+    background-image: radial-gradient(circle at 50% 45%, light-dark(rgb(0 165 230 / 8%), rgb(0 165 230 / 11%)), transparent 68%),
+        linear-gradient(90deg, var(--map-grid) 1px, transparent 1px),
         linear-gradient(var(--map-grid) 1px, transparent 1px);
     background-position: center;
-    background-size: 1.5rem 1.5rem;
+    background-size: 100% 100%, 1.5rem 1.5rem, 1.5rem 1.5rem;
     touch-action: pan-y pinch-zoom;
     user-select: none;
 }
@@ -80,7 +82,7 @@
 
 .tactical-map-scene {
     position: relative;
-    inline-size: min(calc(100cqw - 3rem), calc((100cqh - 3rem) * var(--map-aspect, 1.6)));
+    inline-size: min(calc(100cqw - 2rem), calc((100cqh - 2rem) * var(--map-aspect, 1.6)));
     aspect-ratio: var(--map-aspect, 1.6);
     transform: translate(var(--map-pan-x, 0px), var(--map-pan-y, 0px)) scale(var(--map-zoom, 1));
 }
@@ -91,9 +93,54 @@
     pointer-events: none;
 }
 
+.tactical-map-overlay {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    pointer-events: none;
+    overflow: visible;
+}
+
+.tactical-map-link {
+    stroke: var(--map-signal);
+    stroke-width: 1.5;
+    stroke-dasharray: 3.5 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.34;
+    transition: opacity var(--strat-motion-feedback), stroke-width var(--strat-motion-feedback);
+}
+
+.tactical-map-scene[data-has-selection="true"] .tactical-map-link:not([data-active="true"]) {
+    opacity: 0.22;
+}
+
+.tactical-map-link[data-active="true"] {
+    opacity: 1;
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--map-signal) 65%, transparent));
+}
+
+.tactical-map-area {
+    fill: url(#aoe-cyan);
+    stroke: var(--map-signal);
+    stroke-width: 1.15;
+    stroke-dasharray: 3 2.5;
+    opacity: 0.55;
+    transition: opacity var(--strat-motion-feedback), stroke-width var(--strat-motion-feedback);
+}
+
+.tactical-map-area[data-active="true"] {
+    fill: url(#aoe-cyan-active);
+    opacity: 1;
+    stroke-width: 1.8;
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--map-signal) 50%, transparent));
+}
+
 .tactical-map-tools {
     position: absolute;
-    z-index: 1;
+    z-index: 2;
     inset-block-end: var(--strat-space-2);
     inset-inline-end: var(--strat-space-2);
     display: flex;
@@ -146,7 +193,11 @@
     align-items: center;
     gap: var(--strat-space-2) var(--strat-space-4);
     min-block-size: 2rem;
-    margin-block-start: var(--strat-space-2);
+    margin-block-start: var(--strat-space-3);
+    padding: var(--strat-space-2) var(--strat-space-3);
+    border: 1px solid var(--strat-color-border);
+    border-radius: var(--strat-radius-compact);
+    background: var(--strat-color-surface-raised);
     color: var(--strat-color-text-muted);
     font-size: var(--strat-text-label-size);
 }
@@ -157,66 +208,199 @@
     gap: var(--strat-space-2);
 }
 
+.tactical-map-legend-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    border: 1.5px solid var(--map-signal);
+    border-radius: 50%;
+    background: light-dark(rgb(241 247 252 / 94%), rgb(9 19 34 / 92%));
+    color: var(--map-signal);
+}
+
+.tactical-map-legend-icon svg {
+    inline-size: 0.72rem;
+    block-size: 0.72rem;
+}
+
+[data-source="Estimated"] .tactical-map-legend-icon {
+    border-style: dashed;
+}
+
 .tactical-map-marker {
     position: absolute;
     left: var(--map-x);
     top: var(--map-y);
     display: grid;
     place-items: center;
-    inline-size: var(--strat-control-size);
-    block-size: var(--strat-control-size);
+    inline-size: 2rem;
+    block-size: 2rem;
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(calc(1 / var(--map-zoom, 1)));
+    transition: transform var(--strat-motion-feedback), opacity var(--strat-motion-feedback);
+}
+
+.tactical-map-scene[data-has-selection="true"] .tactical-map-marker:not([data-related="true"]) {
+    opacity: 0.62;
+}
+
+.tactical-map-scene[data-has-selection="true"] .tactical-map-marker:not([data-related="true"]):hover,
+.tactical-map-marker[data-related="true"] {
+    opacity: 1;
 }
 
 .tactical-map-marker:hover,
+.tactical-map-marker[data-related="true"],
 .tactical-map-marker[aria-pressed="true"],
 .tactical-map-marker:focus-visible {
-    z-index: 1;
+    z-index: 3;
 }
 
-.tactical-map-symbol {
-    display: inline-block;
+.tactical-map-pin-label {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+    padding: 3px 8px;
+    border: 1px solid var(--map-signal);
+    border-radius: 6px;
+    background: light-dark(rgb(255 255 255 / 95%), rgb(8 15 28 / 93%));
+    color: var(--strat-color-heading);
+    font: 600 0.7rem / 1.2 var(--strat-font-ui);
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
+    opacity: 0;
+    transition: opacity var(--strat-motion-feedback);
+}
+
+.tactical-map-marker[aria-pressed="true"] .tactical-map-pin-label,
+.tactical-map-marker:hover .tactical-map-pin-label,
+.tactical-map-marker:focus-visible .tactical-map-pin-label {
+    opacity: 1;
+}
+
+.tactical-map-pulse {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: 2.4rem;
+    block-size: 2.4rem;
+    border: 1.5px solid var(--map-signal);
+    border-radius: 50%;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    animation: tactical-pulse 2.2s ease-out infinite;
+}
+
+@keyframes tactical-pulse {
+    0% {
+        transform: translate(-50%, -50%) scale(0.75);
+        opacity: 0.85;
+    }
+
+    100% {
+        transform: translate(-50%, -50%) scale(1.45);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tactical-map-pulse {
+        animation: none;
+        opacity: 0.35;
+    }
+}
+
+.tactical-map-pin {
+    position: relative;
+    display: grid;
+    place-items: center;
     flex: none;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    border: 1.5px solid var(--map-signal);
+    border-radius: 50%;
+    background: light-dark(rgb(241 247 252 / 94%), rgb(9 19 34 / 92%));
+    color: var(--map-signal);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+    transition: background-color var(--strat-motion-feedback), color var(--strat-motion-feedback),
+        box-shadow var(--strat-motion-feedback), transform var(--strat-motion-feedback);
+}
+
+.tactical-map-pin svg {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+}
+
+.tactical-map-pin-list {
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    box-shadow: none;
+}
+
+.tactical-map-pin-list svg {
     inline-size: 0.75rem;
     block-size: 0.75rem;
-    border: 2px solid var(--map-signal);
-    border-radius: 50%;
-    background: var(--map-signal);
 }
 
-.tactical-map-marker .tactical-map-symbol {
-    inline-size: 1rem;
-    block-size: 1rem;
-    box-shadow: 0 0 0 2px var(--map-stage);
-}
-
-[data-source="Estimated"] .tactical-map-symbol {
+[data-source="Estimated"] .tactical-map-pin {
     border-style: dashed;
-    background: var(--map-stage);
+    background: light-dark(rgb(241 247 252 / 78%), rgb(9 19 34 / 75%));
 }
 
-[data-source="Position unavailable"] .tactical-map-symbol {
-    block-size: 2px;
-    border: 0;
-    background: var(--strat-color-text-muted);
+[data-source="Position unavailable"] .tactical-map-pin {
+    border-style: dotted;
+    color: var(--strat-color-text-muted);
+    border-color: var(--strat-color-text-muted);
 }
 
-.tactical-map-marker[aria-pressed="true"] .tactical-map-symbol {
-    box-shadow: 0 0 0 3px var(--map-stage), 0 0 0 5px var(--map-signal);
+.tactical-map-marker:hover .tactical-map-pin {
+    transform: scale(1.1);
+}
+
+.tactical-map-marker[aria-pressed="true"] .tactical-map-pin {
+    background: var(--map-signal);
+    color: light-dark(#ffffff, #080f1c);
+    box-shadow: 0 0 0 3px var(--map-stage), 0 0 0 5px var(--map-signal),
+        0 0 14px color-mix(in srgb, var(--map-signal) 55%, transparent);
+}
+
+/* Expressive 4-color VCT palette: Electric Cyan (utility), Tactical Gold (OP), Coral Red (duels), Emerald Mint (rotations) */
+[data-layer="ability-casts"],
+[data-layer="ability-placements"] {
+    --map-signal: light-dark(#0077B6, #38BDF8);
 }
 
 [data-layer="operator"] {
-    --map-signal: light-dark(#6746a3, #cab5fc);
+    --map-signal: light-dark(#B45309, #FBBF24);
 }
 
 [data-layer="opening"] {
-    --map-signal: var(--strat-color-status-warning);
+    --map-signal: light-dark(#DC2626, #FF5566);
+}
+
+[data-layer="rotations"] {
+    --map-signal: light-dark(#059669, #34D399);
 }
 
 .tactical-map-inspector {
     display: grid;
     gap: var(--strat-space-3);
+}
+
+.tactical-map-inspector-main {
+    display: grid;
+    gap: var(--strat-space-3);
+}
+
+@container (max-width: 51.99rem) and (min-width: 34rem) {
+    .tactical-map-inspector {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: start;
+    }
 }
 
 .tactical-map-layers {
@@ -253,22 +437,50 @@
     padding-inline: var(--strat-space-2);
     color: var(--strat-color-text-muted);
     font-size: var(--strat-text-label-size);
+    transition: opacity var(--strat-motion-feedback), background-color var(--strat-motion-feedback),
+        border-color var(--strat-motion-feedback), color var(--strat-motion-feedback);
 }
 
-.tactical-map-layer-dot {
-    inline-size: 0.5rem;
-    block-size: 0.5rem;
-    border: 1px solid var(--map-signal);
-    border-radius: 50%;
+.tactical-map-layer[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--map-signal) 55%, var(--strat-color-border));
+    background-color: color-mix(in srgb, var(--map-signal) 12%, var(--strat-color-surface));
+    color: var(--strat-color-text);
+    opacity: 1;
 }
 
-.tactical-map-layer[aria-pressed="true"] .tactical-map-layer-dot {
-    background-color: var(--map-signal);
+.tactical-map-layer[aria-pressed="false"] {
+    border-style: dashed;
+    background: transparent;
+    opacity: 0.48;
+}
+
+.tactical-map-layer[aria-pressed="false"]:hover {
+    opacity: 0.82;
+}
+
+.tactical-map-layer-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    color: var(--map-signal);
+}
+
+.tactical-map-layer-icon svg {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+}
+
+.tactical-map-layer-count {
+    padding: 0 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--map-signal) 16%, transparent);
+    color: var(--strat-color-text-muted);
+    font-size: 0.6875rem;
 }
 
 .tactical-map-tools button:hover:not([aria-disabled="true"]),
-.tactical-map-layer:hover,
-.tactical-map-layer[aria-pressed="true"],
 .tactical-map-events button:hover,
 .tactical-map-events button[aria-pressed="true"] {
     background-color: var(--strat-color-surface-selected);
@@ -278,18 +490,61 @@
 .tactical-map-selection {
     padding: var(--strat-space-3);
     border: 1px solid var(--strat-color-border);
+    border-inline-start: 3px solid var(--map-signal, var(--strat-color-border));
     border-radius: var(--strat-radius-control);
     background: var(--strat-color-surface-raised);
+    transition: border-color var(--strat-motion-state);
 }
 
 .tactical-map-selection .tactical-map-meta {
     margin-block: var(--strat-space-1);
 }
 
+.tactical-map-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--strat-space-1);
+    margin-block: var(--strat-space-2);
+}
+
+.tactical-map-tag {
+    padding: 2px 8px;
+    border: 1px solid var(--strat-color-border);
+    border-radius: var(--strat-radius-compact);
+    background: var(--strat-color-surface);
+    color: var(--strat-color-text);
+    font-size: var(--strat-text-label-size);
+    line-height: var(--strat-text-label-line);
+    font-weight: 500;
+}
+
+.tactical-map-coords {
+    margin-block: var(--strat-space-2);
+    color: var(--strat-color-interactive);
+}
+
+.tactical-map-pair-btn {
+    margin-block-start: var(--strat-space-3);
+    padding: var(--strat-space-1) var(--strat-space-2);
+    min-block-size: var(--strat-control-size);
+    border: 1px solid var(--strat-color-border-control);
+    border-radius: var(--strat-radius-compact);
+    background: var(--strat-color-surface);
+    color: var(--strat-color-interactive);
+    font-size: var(--strat-text-label-size);
+    font-weight: 500;
+    text-align: start;
+}
+
+.tactical-map-pair-btn:hover {
+    background: var(--strat-color-surface-selected);
+    color: var(--strat-color-text);
+}
+
 .tactical-map-events ul {
     display: grid;
     gap: var(--strat-space-1);
-    max-block-size: 14rem;
+    max-block-size: 16rem;
     overflow-y: auto;
     scrollbar-color: var(--strat-color-border-control) transparent;
     scrollbar-width: thin;
@@ -323,5 +578,5 @@
 }
 
 .tactical-map:fullscreen .tactical-map-viewport {
-    block-size: max(16rem, calc(100dvh - 8rem));
+    block-size: max(18rem, calc(100dvh - 8rem));
 }

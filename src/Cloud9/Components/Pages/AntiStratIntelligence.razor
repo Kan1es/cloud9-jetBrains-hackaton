@@ -5,98 +5,211 @@
 
 <PageTitle>Anti-Strat Intelligence | STRAT//IQ</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">Anti-Strat Intelligence</MudText>
+<div class="scouting-page">
+    <header class="scouting-command-header strat-glass">
+        <div class="scouting-header-top">
+            <div class="scouting-title-block">
+                <p class="scouting-eyebrow strat-number">STRAT//IQ · ANTI-STRAT BRIEFING</p>
+                <div class="scouting-title-row">
+                    <MudText Typo="Typo.h4" HtmlTag="h1" Class="my-0">Anti-Strat Intelligence</MudText>
+                    <span class="scouting-badge">Demo data</span>
+                </div>
+                <p class="scouting-subtitle">
+                    <strong>@Report.Opponent</strong> · @Report.Map · @Report.Side · @FormatDate(Report.PeriodStart) – @FormatDate(Report.PeriodEnd)
+                </p>
+            </div>
 
-<div class="scouting-map-preview">
-    <TacticalMap MapLabel="Ascent · Calibrated GRID coordinates · Demo data"
-                 AspectRatio="@MockScoutingMap.Map.AspectRatio"
-                 Layers="@MockScoutingMap.Layers">
-        <MapArtwork><ValorantMapArtwork Map="@MockScoutingMap.Map" /></MapArtwork>
-    </TacticalMap>
-</div>
-
-<section class="scouting-report" aria-labelledby="scouting-report-title">
-    <header class="scouting-report-header strat-glass">
-        <div>
-            <h2 id="scouting-report-title">Opponent Scouting Report</h2>
-            <p class="scouting-opponent">@Report.Opponent</p>
-            <p class="scouting-context">@Report.Map · @Report.Side · @FormatDate(Report.PeriodStart) – @FormatDate(Report.PeriodEnd)</p>
+            <dl class="scouting-kpis" aria-label="Scouting coverage metrics">
+                <div class="scouting-kpi">
+                    <dt>Matches</dt>
+                    <dd class="strat-metric">@Report.Matches.Count</dd>
+                </div>
+                <div class="scouting-kpi">
+                    <dt>Rounds reviewed</dt>
+                    <dd class="strat-metric">@Report.Coverage.Count<span> / @Report.Coverage.Total</span></dd>
+                </div>
+                <div class="scouting-kpi">
+                    <dt>Coverage</dt>
+                    <dd class="strat-metric">@Report.Coverage.Percentage</dd>
+                </div>
+                <div class="scouting-kpi">
+                    <dt>High priority</dt>
+                    <dd class="strat-metric">@Report.HighPriorityCount</dd>
+                </div>
+            </dl>
         </div>
-        <span class="scouting-badge">Demo data</span>
-    </header>
 
-    <dl class="scouting-metrics">
-        <div>
-            <dt>Matches analyzed</dt>
-            <dd class="strat-metric">@Report.Matches.Count</dd>
-        </div>
-        <div>
-            <dt>Rounds reviewed</dt>
-            <dd class="strat-metric">@Report.Coverage.Count<span> / @Report.Coverage.Total</span></dd>
-        </div>
-        <div>
-            <dt>Round coverage</dt>
-            <dd class="strat-metric">@Report.Coverage.Percentage</dd>
-        </div>
-        <div>
-            <dt>High-priority findings</dt>
-            <dd class="strat-metric">@Report.HighPriorityCount</dd>
-        </div>
-    </dl>
-    <p class="scouting-note">All matches and events in this report are synthetic. Coverage counts reviewed opponent-defense rounds. Each finding lists its own eligible rounds.</p>
-
-    <section class="scouting-findings" aria-labelledby="scouting-findings-title">
-        <h2 id="scouting-findings-title">Scouting findings</h2>
-
-        @foreach (var finding in Report.Findings)
-        {
-            <article class="scouting-finding">
-                <header class="scouting-finding-header">
-                    <h3>@finding.Title</h3>
-                    <span class="scouting-badge" data-priority="@finding.Priority">@finding.Priority priority</span>
-                </header>
-
-                <dl class="scouting-finding-metrics">
-                    <div>
-                        <dt>Frequency</dt>
-                        <dd><span class="strat-number">@finding.Frequency.Percentage</span> · @finding.Frequency.Count of @finding.Frequency.Total eligible rounds</dd>
-                    </div>
-                    <div>
-                        <dt>Confidence</dt>
-                        <dd><strong>@finding.Confidence</strong> · @finding.ConfidenceReason</dd>
-                    </div>
-                </dl>
-
-                <p class="scouting-observation">@finding.Observation</p>
-
-                <div class="scouting-response">
-                    <h4>Suggested response</h4>
-                    <p>@finding.SuggestedResponse</p>
+        <div class="scouting-filter-row" aria-label="Scouting scope and filters">
+            <div class="scouting-filter-controls">
+                <div class="scouting-priority-group" role="group" aria-label="Filter findings by priority">
+                    <button type="button" class="scouting-filter-btn"
+                            aria-pressed="@Pressed(_priorityFilter is null)"
+                            @onclick="() => _priorityFilter = null">
+                        All (@Report.Findings.Count)
+                    </button>
+                    <button type="button" class="scouting-filter-btn"
+                            aria-pressed="@Pressed(_priorityFilter == ScoutingPriority.High)"
+                            @onclick="() => _priorityFilter = ScoutingPriority.High">
+                        High (@Report.Findings.Count(f => f.Priority == ScoutingPriority.High))
+                    </button>
+                    <button type="button" class="scouting-filter-btn"
+                            aria-pressed="@Pressed(_priorityFilter == ScoutingPriority.Medium)"
+                            @onclick="() => _priorityFilter = ScoutingPriority.Medium">
+                        Medium (@Report.Findings.Count(f => f.Priority == ScoutingPriority.Medium))
+                    </button>
                 </div>
 
-                <details class="scouting-evidence">
-                    <summary>Evidence examples (@finding.Evidence.Count)</summary>
-                    <ul>
-                        @foreach (var evidence in finding.Evidence)
-                        {
-                            <li>
-                                <div class="scouting-evidence-header">
-                                    <strong>@evidence.Match.Name</strong>
-                                    <span class="strat-number">Round @evidence.Round · @evidence.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed</span>
-                                </div>
-                                <p class="scouting-context">@Report.Map · @FormatDate(evidence.Match.Date) · Demo data</p>
-                                <p>@evidence.Note</p>
-                            </li>
-                        }
-                    </ul>
-                </details>
-            </article>
-        }
-    </section>
-</section>
+                <button type="button" class="scouting-filter-btn"
+                        aria-pressed="@Pressed(_showCallouts)"
+                        @onclick="() => _showCallouts = !_showCallouts">
+                    Callouts: @(_showCallouts ? "On" : "Off")
+                </button>
+
+                @if (_priorityFilter is not null)
+                {
+                    <button type="button" class="scouting-filter-reset" @onclick="() => _priorityFilter = null">
+                        Reset filters
+                    </button>
+                }
+            </div>
+
+            <p class="scouting-note">
+                All matches and events are synthetic demo data. Coverage counts reviewed opponent-defense rounds.
+            </p>
+        </div>
+    </header>
+
+    <div class="scouting-workspace">
+        <div class="scouting-map-pane">
+            <TacticalMap @ref="_tacticalMap"
+                         MapLabel="Ascent · Calibrated GRID coordinates · Demo data"
+                         AspectRatio="@MockScoutingMap.Map.AspectRatio"
+                         Layers="@MockScoutingMap.Layers"
+                         InitialSelectedEventId="@DefaultMapEventId"
+                         SelectedEventIdChanged="OnMapSelectionChanged">
+                <MapArtwork>
+                    <ValorantMapArtwork Map="@MockScoutingMap.Map" ShowCallouts="@_showCallouts" />
+                </MapArtwork>
+            </TacticalMap>
+        </div>
+
+        <section class="scouting-findings-pane" aria-labelledby="scouting-findings-title">
+            <div class="scouting-findings-header">
+                <div>
+                    <h2 id="scouting-findings-title">Scouting findings</h2>
+                    <p class="scouting-context">Select any finding or evidence round to focus it on the map</p>
+                </div>
+                <p class="scouting-context">
+                    Showing <span class="strat-number">@FilteredFindings.Count</span> of <span class="strat-number">@Report.Findings.Count</span>
+                </p>
+            </div>
+
+            <div class="scouting-findings-list">
+                @foreach (var finding in FilteredFindings)
+                {
+                    var isLinked = IsFindingLinked(finding);
+                    <article class="scouting-finding" data-linked="@Pressed(isLinked)">
+                        <header class="scouting-finding-header">
+                            <div>
+                                <h3>@finding.Title</h3>
+                                @if (isLinked)
+                                {
+                                    <p class="scouting-linked-note">Selected on tactical map</p>
+                                }
+                            </div>
+                            <div class="scouting-finding-actions">
+                                @if (!string.IsNullOrWhiteSpace(finding.PrimaryMapEventId))
+                                {
+                                    <button type="button" class="scouting-locate-btn"
+                                            @onclick="() => FocusMapEventAsync(finding.PrimaryMapEventId)">
+                                        Inspect on map
+                                    </button>
+                                }
+                                <span class="scouting-badge" data-priority="@finding.Priority">@finding.Priority priority</span>
+                            </div>
+                        </header>
+
+                        <dl class="scouting-finding-metrics">
+                            <div>
+                                <dt>Frequency</dt>
+                                <dd><span class="strat-number">@finding.Frequency.Percentage</span> · @finding.Frequency.Count of @finding.Frequency.Total eligible rounds</dd>
+                            </div>
+                            <div>
+                                <dt>Confidence</dt>
+                                <dd><strong>@finding.Confidence</strong> · @finding.ConfidenceReason</dd>
+                            </div>
+                        </dl>
+
+                        <p class="scouting-observation">@finding.Observation</p>
+
+                        <div class="scouting-response">
+                            <h4>Suggested response</h4>
+                            <p>@finding.SuggestedResponse</p>
+                        </div>
+
+                        <details class="scouting-evidence">
+                            <summary>Evidence examples (@finding.Evidence.Count)</summary>
+                            <ul>
+                                @foreach (var evidence in finding.Evidence)
+                                {
+                                    var isEvidenceLinked = evidence.MapEventId is not null && evidence.MapEventId == _selectedMapEventId;
+                                    <li data-linked="@Pressed(isEvidenceLinked)">
+                                        <div class="scouting-evidence-header">
+                                            <strong>@evidence.Match.Name</strong>
+                                            <div class="scouting-evidence-meta">
+                                                <span class="strat-number">Round @evidence.Round · @evidence.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed</span>
+                                                @if (!string.IsNullOrWhiteSpace(evidence.MapEventId))
+                                                {
+                                                    <button type="button" class="scouting-locate-btn scouting-locate-btn-compact"
+                                                            @onclick="() => FocusMapEventAsync(evidence.MapEventId)">
+                                                        Locate on map
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                        <p class="scouting-context">@Report.Map · @FormatDate(evidence.Match.Date) · Demo data</p>
+                                        <p>@evidence.Note</p>
+                                    </li>
+                                }
+                            </ul>
+                        </details>
+                    </article>
+                }
+            </div>
+        </section>
+    </div>
+</div>
 
 @code {
+    private const string DefaultMapEventId = "b-place-molly";
+
+    private TacticalMap? _tacticalMap;
+    private ScoutingPriority? _priorityFilter;
+    private bool _showCallouts = true;
+    private string? _selectedMapEventId = DefaultMapEventId;
+
     private static OpponentScoutingReport Report => MockOpponentScoutingReport.Report;
 
+    private IReadOnlyList<ScoutingFinding> FilteredFindings => _priorityFilter is { } priority
+        ? Report.Findings.Where(finding => finding.Priority == priority).ToList()
+        : Report.Findings;
+
+    private void OnMapSelectionChanged(string? eventId) => _selectedMapEventId = eventId;
+
+    private async Task FocusMapEventAsync(string eventId)
+    {
+        if (_tacticalMap is not null)
+        {
+            await _tacticalMap.FocusEventAsync(eventId);
+        }
+    }
+
+    private bool IsFindingLinked(ScoutingFinding finding) =>
+        _selectedMapEventId is not null && (
+            finding.PrimaryMapEventId == _selectedMapEventId ||
+            finding.Evidence.Any(evidence => evidence.MapEventId == _selectedMapEventId));
+
     private static string FormatDate(DateOnly date) => date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+
+    private static string Pressed(bool pressed) => pressed ? "true" : "false";
 }

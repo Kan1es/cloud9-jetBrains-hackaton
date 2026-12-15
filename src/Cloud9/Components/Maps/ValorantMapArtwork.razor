@@ -1,5 +1,6 @@
 <div class="valorant-map-artwork">
-    <img class="valorant-map-image" src="@Assets[Map.ImagePath]" alt="" draggable="false" />
+    <img class="valorant-map-image strat-map-dark" src="@Assets[Map.DarkImagePath]" alt="" draggable="false" />
+    <img class="valorant-map-image strat-map-light" src="@Assets[Map.LightImagePath]" alt="" draggable="false" />
 
     @if (ShowCallouts && Map.Callouts is { Count: > 0 } callouts)
     {
@@ -7,6 +8,7 @@
         {
             var position = Map.WorldToNormalized(callout.WorldX, callout.WorldY);
             <span class="@(callout.IsSite ? "valorant-map-site-label" : "valorant-map-zone-label")"
+                  data-callout="@callout.Label.ToUpperInvariant()"
                   style="@CalloutStyle(position)">
                 @callout.Label
             </span>

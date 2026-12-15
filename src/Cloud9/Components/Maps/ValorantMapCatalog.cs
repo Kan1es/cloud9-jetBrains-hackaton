@@ -1,4 +1,11 @@
+using System.Globalization;
+
 namespace Cloud9.Components.Maps;
+
+public readonly record struct ValorantWorldPosition(double X, double Y)
+{
+    public string FormatCoordinates() => string.Create(CultureInfo.InvariantCulture, $"X {X:0} · Y {Y:0}");
+}
 
 public sealed record ValorantMapBounds(double MinX, double MinY, double MaxX, double MaxY);
 
@@ -7,18 +14,22 @@ public sealed record ValorantMapCallout(string Label, double WorldX, double Worl
 public sealed record ValorantMapDefinition(
     string Id,
     string DisplayName,
-    string ImagePath,
+    string DarkImagePath,
+    string LightImagePath,
     double AspectRatio,
     double XMultiplier,
     double YMultiplier,
     double XScalarToAdd,
     double YScalarToAdd,
+    int RotationDegrees = 0,
     ValorantMapBounds? GridBounds = null,
     IReadOnlyList<ValorantMapCallout>? Callouts = null)
 {
+    public string ImagePath => DarkImagePath;
+
     /// <summary>
     /// Converts VALORANT/GRID world coordinates (in centimeters) into normalized 0..1 map coordinates.
-    /// Riot's minimap projection swaps world X and Y axes.
+    /// Riot's minimap projection swaps world X and Y axes; optional clockwise rotation aligns the canonical vertical board.
     /// </summary>
     public TacticalMapPosition WorldToNormalized(double worldX, double worldY, bool isEstimated = false)
     {
@@ -32,10 +43,14 @@ public sealed record ValorantMapDefinition(
             throw new ArgumentOutOfRangeException(nameof(worldY));
         }
 
-        var x = worldY * XMultiplier + XScalarToAdd;
-        var y = worldX * YMultiplier + YScalarToAdd;
+        var rawX = worldY * XMultiplier + XScalarToAdd;
+        var rawY = worldX * YMultiplier + YScalarToAdd;
+        var (x, y) = RotateNormalized(rawX, rawY, RotationDegrees);
         return new TacticalMapPosition(x, y, isEstimated);
     }
+
+    public TacticalMapPosition WorldToNormalized(ValorantWorldPosition world, bool isEstimated = false) =>
+        WorldToNormalized(world.X, world.Y, isEstimated);
 
     public bool TryWorldToNormalized(double worldX, double worldY, bool isEstimated, out TacticalMapPosition? position)
     {
@@ -45,8 +60,9 @@ public sealed record ValorantMapDefinition(
             return false;
         }
 
-        var x = worldY * XMultiplier + XScalarToAdd;
-        var y = worldX * YMultiplier + YScalarToAdd;
+        var rawX = worldY * XMultiplier + XScalarToAdd;
+        var rawY = worldX * YMultiplier + YScalarToAdd;
+        var (x, y) = RotateNormalized(rawX, rawY, RotationDegrees);
         if (x is < 0 or > 1 || y is < 0 or > 1)
         {
             position = null;
@@ -57,12 +73,48 @@ public sealed record ValorantMapDefinition(
         return true;
     }
 
+    public bool TryWorldToNormalized(ValorantWorldPosition world, bool isEstimated, out TacticalMapPosition? position) =>
+        TryWorldToNormalized(world.X, world.Y, isEstimated, out position);
+
+    public bool IsWithinBounds(ValorantWorldPosition world)
+    {
+        if (!double.IsFinite(world.X) || !double.IsFinite(world.Y))
+        {
+            return false;
+        }
+
+        if (GridBounds is { } bounds)
+        {
+            return world.X >= bounds.MinX && world.X <= bounds.MaxX
+                && world.Y >= bounds.MinY && world.Y <= bounds.MaxY;
+        }
+
+        return TryWorldToNormalized(world.X, world.Y, isEstimated: false, out _);
+    }
+
     public (double WorldX, double WorldY) NormalizedToWorld(double normalizedX, double normalizedY)
     {
-        var worldY = (normalizedX - XScalarToAdd) / XMultiplier;
-        var worldX = (normalizedY - YScalarToAdd) / YMultiplier;
+        var (rawX, rawY) = UnrotateNormalized(normalizedX, normalizedY, RotationDegrees);
+        var worldY = (rawX - XScalarToAdd) / XMultiplier;
+        var worldX = (rawY - YScalarToAdd) / YMultiplier;
         return (worldX, worldY);
     }
+
+    private static (double X, double Y) RotateNormalized(double x, double y, int rotationDegrees) => rotationDegrees switch
+    {
+        90 => (1.0 - y, x),
+        180 => (1.0 - x, 1.0 - y),
+        270 => (y, 1.0 - x),
+        _ => (x, y)
+    };
+
+    private static (double X, double Y) UnrotateNormalized(double x, double y, int rotationDegrees) => rotationDegrees switch
+    {
+        90 => (y, 1.0 - x),
+        180 => (1.0 - x, 1.0 - y),
+        270 => (1.0 - y, x),
+        _ => (x, y)
+    };
 }
 
 public static class ValorantMapCatalog
@@ -70,12 +122,14 @@ public static class ValorantMapCatalog
     public static ValorantMapDefinition Ascent { get; } = new(
         Id: "ascent",
         DisplayName: "Ascent",
-        ImagePath: "maps/ascent.png",
+        DarkImagePath: "maps/ascent-midnight.png",
+        LightImagePath: "maps/ascent-cloud.png",
         AspectRatio: 1.0,
         XMultiplier: 7e-5,
         YMultiplier: -7e-5,
         XScalarToAdd: 0.813895,
         YScalarToAdd: 0.573242,
+        RotationDegrees: 90,
         GridBounds: new(-4850.0, -11100.0, 7550.0, 2200.0),
         Callouts:
         [

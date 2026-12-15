@@ -137,6 +137,11 @@
     outline-offset: var(--strat-focus-offset);
 }
 
+h1[tabindex="-1"]:focus,
+h1[tabindex="-1"]:focus-visible {
+    outline: none;
+}
+
 h1, h2, h3, h4, h5, h6 {
     color: var(--strat-color-heading);
 }
@@ -168,4 +173,9 @@ h1, h2, h3, h4, h5, h6 {
     font-size: var(--strat-text-metric-size);
     line-height: var(--strat-text-metric-line);
     font-weight: 600;
+}
+
+.workspace[data-theme="midnight"] .strat-map-light,
+.workspace[data-theme="cloud"] .strat-map-dark {
+    display: none;
 }
