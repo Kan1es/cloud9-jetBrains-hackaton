@@ -12,13 +12,9 @@ internal sealed class GridAbilityNormalizer(GridRoundExtractor extractor, GridMa
         var players = new List<UtilityRoundPlayer>();
         var casts = new List<UtilityCast>();
         var validRounds = new List<GridExtractedRound>();
-        await foreach (var round in extractor.ReadAsync(feedPath, token))
+        await foreach (var round in extractor.ReadAsync(feedPath, token, expectedSeriesId: seriesId))
         {
-            if (round.SeriesId != seriesId)
-            {
-                throw new InvalidDataException("The event file belongs to a different GRID series.");
-            }
-            if (round.SessionValid == true && round.Ended is not null)
+            if (round.SessionValid == true && round.SessionFinished && round.Ended is not null)
             {
                 validRounds.Add(round);
             }

@@ -16,6 +16,7 @@ internal sealed record GridExtractedRound(
     ImmutableArray<GridAbilityCast> Casts,
     int Session,
     bool? SessionValid,
+    bool SessionFinished,
     ImmutableArray<GridRoundPlayer> Players);
 
 internal sealed record GridRoundPlayer(string Id, string? Name, string? TeamId, string? Side, string? Agent);
