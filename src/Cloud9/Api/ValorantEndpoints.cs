@@ -88,7 +88,7 @@ internal static class ValorantEndpoints
             : ValueTask.FromResult<object?>(NotFound("Game not found in this match"));
     }
 
-    private static async ValueTask<object?> HandleDataErrorsAsync(EndpointFilterInvocationContext context,
+    internal static async ValueTask<object?> HandleDataErrorsAsync(EndpointFilterInvocationContext context,
         EndpointFilterDelegate next)
     {
         try
