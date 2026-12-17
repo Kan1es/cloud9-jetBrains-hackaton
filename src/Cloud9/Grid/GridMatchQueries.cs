@@ -84,6 +84,10 @@ internal sealed class GridMatchQueries(IOptions<GridOptions> options)
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (!File.Exists(options.Value.DatabasePath))
+        {
+            return [];
+        }
         using var connection = CreateConnection();
         connection.Open();
         using var command = connection.CreateCommand();

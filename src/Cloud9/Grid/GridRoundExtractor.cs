@@ -114,7 +114,7 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
                 case "player-used-ability":
                     var ability = Property(item.Target, "state");
                     casts.Add(new(source, ReadPlayer(item.Actor, game),
-                        item.State.TargetId ?? Text(ability, "id"), Text(ability, "name")));
+                        item.State.TargetId ?? Text(ability, "id"), Text(ability, "name"), round.Phase));
                     break;
             }
         }
@@ -124,7 +124,10 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
             liveStarts.Where(source => !reversed.Contains(source.Id)).Select(source => (GridEventReference?)source).FirstOrDefault(),
             ended is { } end && !reversed.Contains(end.Id) ? end : null, currentRound.WinnerTeamId,
             [.. kills.Where(kill => !reversed.Contains(kill.Source.Id))],
-            [.. casts.Where(cast => !reversed.Contains(cast.Source.Id))], started.Cursor.Session, sessionValid);
+            [.. casts.Where(cast => !reversed.Contains(cast.Source.Id))], started.Cursor.Session, sessionValid,
+            [.. currentGame.Players.Values.OrderBy(player => player.Id, StringComparer.Ordinal).Select(player =>
+                new GridRoundPlayer(player.Id, player.Name, player.TeamId,
+                    player.TeamId is { } team ? currentGame.Teams.GetValueOrDefault(team)?.Side : null, player.Agent))]);
     }
 
     private static GridKill ReadKill(GridMatchEvent item, GridGameState game, GridEventReference source)
@@ -154,9 +157,11 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
         var player = game.Players.GetValueOrDefault(id);
         var gameState = Property(state, "game");
         var position = Position(gameState);
-        return new(id, Text(state, "name") ?? player?.Name, Text(state, "teamId") ?? player?.TeamId,
+        var teamId = Text(state, "teamId") ?? player?.TeamId;
+        return new(id, Text(state, "name") ?? player?.Name, teamId,
             Text(Property(gameState, "character"), "name") ?? player?.Agent,
-            position is { } sample ? new(sample.X, sample.Y) : null);
+            position is { } sample ? new(sample.X, sample.Y) : null,
+            Text(state, "side") ?? (teamId is null ? null : game.Teams.GetValueOrDefault(teamId)?.Side));
     }
 
     private static string? ReadWeaponId(JsonElement counts)
