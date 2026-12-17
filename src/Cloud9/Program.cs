@@ -1,3 +1,4 @@
+using Cloud9.Api;
 using Cloud9.Components;
 using Cloud9.Grid;
 using Microsoft.Extensions.Options;
@@ -48,6 +49,8 @@ builder.Services.AddSingleton<GridMetadataImporter>();
 builder.Services.AddSingleton<GridMatchReconstructor>();
 builder.Services.AddSingleton<GridRoundExtractor>();
 builder.Services.AddSingleton<GridAbilitySupplementImporter>();
+builder.Services.AddSingleton<GridMatchQueries>();
+builder.Services.AddSingleton<GridReplayReader>();
 
 var app = builder.Build();
 
@@ -85,6 +88,7 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapValorantEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

@@ -87,3 +87,21 @@ dotnet run --project src/Cloud9/Cloud9.csproj --configuration Release --no-launc
 Импорт записывает данные в `ability_supplements` в базе `Grid:DatabasePath`. Повторный запуск заменяет данные текущей серии в одной транзакции. `source_line` сохраняет порядок строк файла с единицы, в том числе когда время нескольких кастов совпадает.
 
 Для связи с `casts` используйте `series_id` и `grid_event_id` (в выгрузке кастов это `source.id`). Строки с `in_grid = false` сохраняются с пустым `grid_event_id`. Исходные кадры `frame_before` и `frame_after`, расчётный `interpolated` и признак `quality` хранятся отдельно. [Схема Ability Supplement](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter/blob/af2355877299e99b27e247951415e6fb5a40fc82/val-ability-supplements/README.md)
+
+## API VALORANT
+
+Маршруты доступны на том же сервере, что и сайт, и возвращают JSON.
+
+| Запрос | Результат |
+| --- | --- |
+| `GET /api/matches?limit=50&offset=0` | Страница матчей с командами и числом карт. `limit` от 1 до 100. |
+| `GET /api/matches/{seriesId}` | Карты матча, счёт каждой карты и признак наличия файла событий `hasReplay`. |
+| `GET /api/matches/{seriesId}/games/{gameId}/rounds` | Раунды карты со временем начала, победителем и количеством убийств и кастов. |
+| `GET /api/matches/{seriesId}/games/{gameId}/rounds/{roundId}` | Убийства и касты выбранного раунда с исходными GRID ID, порядком и координатами события. |
+| `GET /api/matches/{seriesId}/games/{gameId}/ability-casts` | Касты из Ability Supplement с исходными кадрами, расчётным состоянием и `quality`. |
+
+После импорта справочников список матчей берётся из DuckDB. Для раундов положите файл `val/events_{seriesId}_grid.jsonl.zst` в `Grid:DataPath`. Поддерживается и размещение файла прямо в `Grid:DataPath`. После импорта Ability Supplement совпавшие касты связываются по `casts[].source.id` и `gridEventId`.
+
+Неизвестный матч, карта, раунд или отсутствующий файл событий дают `404`. Для карты без импортированного Ability Supplement возвращается пустой массив. Ошибочные параметры пагинации дают `400`, а недоступная база или повреждённые локальные данные дают `503`.
+
+Пример матча для проверки [G2 Esports — Cloud9](http://localhost:5080/api/matches/2775977).
