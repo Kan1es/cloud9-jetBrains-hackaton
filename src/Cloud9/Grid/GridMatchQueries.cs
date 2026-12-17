@@ -144,6 +144,9 @@ internal sealed class GridMatchQueries(IOptions<GridOptions> options)
         reader.IsDBNull(ordinal) ? null : JsonElement.Parse(reader.GetString(ordinal));
 }
 
+internal sealed record GridMatchPage(IReadOnlyList<GridMatchSummary> Items, int Limit, int Offset);
+internal sealed record GridMatchDetails(string SeriesId, bool HasReplay, IReadOnlyList<GridMatchGame> Games);
+
 internal sealed record GridMatchSummary(
     string SeriesId, DateTimeOffset? StartedAt, long GameCount, GridMatchTeam Team1, GridMatchTeam Team2);
 

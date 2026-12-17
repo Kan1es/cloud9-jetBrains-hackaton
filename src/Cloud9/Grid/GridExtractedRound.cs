@@ -2,6 +2,10 @@ using System.Collections.Immutable;
 
 namespace Cloud9.Grid;
 
+internal sealed record GridRoundSummary(
+    string RoundId, int? RoundNumber, DateTimeOffset StartedAt, DateTimeOffset? LiveStartedAt,
+    DateTimeOffset? EndedAt, string? WinnerTeamId, int KillCount, int CastCount);
+
 internal sealed record GridExtractedRound(
     string SeriesId,
     string GameId,
