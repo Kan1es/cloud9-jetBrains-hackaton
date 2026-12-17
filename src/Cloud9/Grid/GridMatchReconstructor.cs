@@ -1,12 +1,22 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using static Cloud9.Grid.GridJson;
 
 namespace Cloud9.Grid;
 
 internal sealed class GridMatchReconstructor(GridJsonlReader reader)
 {
     public async IAsyncEnumerable<GridMatchState> ReadAsync(string path,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await foreach (var item in ReadEventsAsync(path, cancellationToken))
+        {
+            yield return item.State;
+        }
+    }
+
+    public async IAsyncEnumerable<GridMatchEvent> ReadEventsAsync(string path,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var match = new Match();
@@ -68,8 +78,9 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
                 }
 
                 match.Apply(type, actor, target, series, cursor);
-                yield return new GridMatchState(seriesId, match.Finished, match.Teams, cursor,
+                var state = new GridMatchState(seriesId, match.Finished, match.Teams, cursor,
                     id, type, Text(actor, "id"), Text(target, "id"), match.Game, match.Round);
+                yield return new GridMatchEvent(state, actor, target);
                 match.CloseEndedScopes(type, Text(target, "id"));
             }
         }
@@ -313,11 +324,10 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
 
         var player = game.Players.GetValueOrDefault(id) ?? new(id);
         var lastPosition = player.LastKnownPosition;
-        var position = Property(state, "position");
-        if (Number(position, "x") is { } x && Number(position, "y") is { } y
-            && (lastPosition is null || lastPosition.X != x || lastPosition.Y != y))
+        if (Position(state) is { } position
+            && (lastPosition is null || lastPosition.X != position.X || lastPosition.Y != position.Y))
         {
-            lastPosition = new(x, y, cursor);
+            lastPosition = new(position.X, position.Y, cursor);
         }
         return game with
         {
@@ -342,19 +352,9 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
     private static JsonElement FindById(JsonElement source, string key, string id) =>
         Items(source, key).FirstOrDefault(item => Text(item, "id") == id);
 
-    private static JsonElement Property(JsonElement source, string key) =>
-        source.ValueKind == JsonValueKind.Object && source.TryGetProperty(key, out var value) ? value : default;
-
-    private static string? Text(JsonElement source, string key) =>
-        Property(source, key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
-
     private static int? Integer(JsonElement source, string key) =>
         Property(source, key) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out var number)
             ? number : null;
-
-    private static double? Number(JsonElement source, string key) =>
-        Property(source, key) is { ValueKind: JsonValueKind.Number } value && value.TryGetDouble(out var number)
-            && double.IsFinite(number) ? number : null;
 
     private static bool? Boolean(JsonElement source, string key) => Property(source, key).ValueKind switch
     {
@@ -363,3 +363,5 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
         _ => null
     };
 }
+
+internal readonly record struct GridMatchEvent(GridMatchState State, JsonElement Actor, JsonElement Target);

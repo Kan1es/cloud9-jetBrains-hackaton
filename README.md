@@ -63,3 +63,27 @@ dotnet run --project src/Cloud9/Cloud9.csproj --no-launch-profile -- reconstruct
 Снимок содержит счёт серии и карты, фазу и победителя раунда, состояние Spike, игроков, их агентов, здоровье и последние известные координаты GRID. Порядок задаётся парой `cursor.sequenceNumber` и `cursor.eventIndex` (индекс с нуля). `occurredAt` хранит время события из GRID.
 
 `lastKnownPosition.lastChangedAt` указывает на событие, в котором координата впервые появилась или изменилась в текущем раунде. Здоровье, статус жизни и позиция получают значение после первого соответствующего обновления в раунде. При ошибке команда сообщает о ней в stderr и завершается с ненулевым кодом. Снимки, записанные до ошибки, могут описывать только начало серии.
+
+### Извлечение раундов, убийств и кастов
+
+```bash
+dotnet run --project src/Cloud9/Cloud9.csproj --configuration Release --no-launch-profile -- extract-grid-events events_2775977_grid.jsonl.zst > rounds.jsonl
+```
+
+Каждая строка JSONL описывает один раунд и содержит `seriesId`, `gameId`, карту, номер раунда, победителя, маркеры начала и конца и массивы `kills` и `casts`. Номера раундов повторяются на разных картах, поэтому используйте `gameId` и `roundId` вместе. У незавершённого раунда поле `ended` имеет значение `null`.
+
+У события есть исходный GRID ID и курсор `sequenceNumber` / `eventIndex`, по которому можно объединить убийства и касты в порядке потока. В `kills` также входят убийства союзников и самоубийства с исходным типом события. `weaponId` заполняется, когда ровно один счётчик убийств с оружием увеличился на единицу.
+
+В `casts` попадают GRID-события `player-used-ability`, включая касты до конца закупки. `caster.position` — координаты игрока из самого события. Для убийств так же записываются координаты атакующего и жертвы. Пропущенные координаты получают `null`.
+
+### Импорт Ability Supplement одного матча
+
+Передайте файл дополнения VALORANT из `Grid:DataPath`.
+
+```bash
+dotnet run --project src/Cloud9/Cloud9.csproj --configuration Release --no-launch-profile -- import-grid-ability-supplement val-ability-supplements/2775977.jsonl.zst
+```
+
+Импорт записывает данные в `ability_supplements` в базе `Grid:DatabasePath`. Повторный запуск заменяет данные текущей серии в одной транзакции. `source_line` сохраняет порядок строк файла с единицы, в том числе когда время нескольких кастов совпадает.
+
+Для связи с `casts` используйте `series_id` и `grid_event_id` (в выгрузке кастов это `source.id`). Строки с `in_grid = false` сохраняются с пустым `grid_event_id`. Исходные кадры `frame_before` и `frame_after`, расчётный `interpolated` и признак `quality` хранятся отдельно. [Схема Ability Supplement](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter/blob/af2355877299e99b27e247951415e6fb5a40fc82/val-ability-supplements/README.md)

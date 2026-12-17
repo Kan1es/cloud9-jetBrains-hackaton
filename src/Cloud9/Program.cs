@@ -3,19 +3,23 @@ using Cloud9.Grid;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
-var runGridCommand = args is [GridReadCommand.Name or GridMetadataCommand.Name or GridReconstructCommand.Name, ..];
-if (args is [GridReadCommand.Name or GridReconstructCommand.Name, ..] && args.Length != 2)
+var runGridFileCommand = args is [
+    GridReadCommand.Name or GridJsonlExportCommand.ReconstructName or GridJsonlExportCommand.ExtractName
+        or GridAbilitySupplementCommand.Name, ..];
+if (runGridFileCommand && args.Length != 2)
 {
     Console.Error.WriteLine($"Usage: {args[0]} <file.jsonl.zst>");
     return 2;
 }
 
-if (args is [GridMetadataCommand.Name, ..] && args.Length != 1)
+var importGridMetadata = args is [GridMetadataCommand.Name, ..];
+if (importGridMetadata && args.Length != 1)
 {
     Console.Error.WriteLine($"Usage: {GridMetadataCommand.Name}");
     return 2;
 }
 
+var runGridCommand = runGridFileCommand || importGridMetadata;
 var builder = WebApplication.CreateBuilder(runGridCommand ? [] : args);
 
 // Add services to the container.
@@ -42,6 +46,8 @@ builder.Services.AddOptions<GridOptions>()
 builder.Services.AddSingleton<GridJsonlReader>();
 builder.Services.AddSingleton<GridMetadataImporter>();
 builder.Services.AddSingleton<GridMatchReconstructor>();
+builder.Services.AddSingleton<GridRoundExtractor>();
+builder.Services.AddSingleton<GridAbilitySupplementImporter>();
 
 var app = builder.Build();
 
@@ -52,7 +58,9 @@ if (runGridCommand)
         return args[0] switch
         {
             GridReadCommand.Name => await GridReadCommand.RunAsync(app.Services, args[1]),
-            GridReconstructCommand.Name => await GridReconstructCommand.RunAsync(app.Services, args[1]),
+            GridJsonlExportCommand.ReconstructName => await GridJsonlExportCommand.ReconstructAsync(app.Services, args[1]),
+            GridJsonlExportCommand.ExtractName => await GridJsonlExportCommand.ExtractAsync(app.Services, args[1]),
+            GridAbilitySupplementCommand.Name => await GridAbilitySupplementCommand.RunAsync(app.Services, args[1]),
             _ => GridMetadataCommand.Run(app.Services)
         };
     }
