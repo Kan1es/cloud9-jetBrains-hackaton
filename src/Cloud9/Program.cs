@@ -3,21 +3,19 @@ using Cloud9.Grid;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
-var readGridFile = args is [GridReadCommand.Name, ..];
-var importGridMetadata = args is [GridMetadataCommand.Name, ..];
-if (readGridFile && args.Length != 2)
+var runGridCommand = args is [GridReadCommand.Name or GridMetadataCommand.Name or GridReconstructCommand.Name, ..];
+if (args is [GridReadCommand.Name or GridReconstructCommand.Name, ..] && args.Length != 2)
 {
-    Console.Error.WriteLine($"Usage: {GridReadCommand.Name} <file.jsonl.zst>");
+    Console.Error.WriteLine($"Usage: {args[0]} <file.jsonl.zst>");
     return 2;
 }
 
-if (importGridMetadata && args.Length != 1)
+if (args is [GridMetadataCommand.Name, ..] && args.Length != 1)
 {
     Console.Error.WriteLine($"Usage: {GridMetadataCommand.Name}");
     return 2;
 }
 
-var runGridCommand = readGridFile || importGridMetadata;
 var builder = WebApplication.CreateBuilder(runGridCommand ? [] : args);
 
 // Add services to the container.
@@ -43,6 +41,7 @@ builder.Services.AddOptions<GridOptions>()
     .ValidateOnStart();
 builder.Services.AddSingleton<GridJsonlReader>();
 builder.Services.AddSingleton<GridMetadataImporter>();
+builder.Services.AddSingleton<GridMatchReconstructor>();
 
 var app = builder.Build();
 
@@ -50,9 +49,12 @@ if (runGridCommand)
 {
     await using (app)
     {
-        return readGridFile
-            ? await GridReadCommand.RunAsync(app.Services, args[1])
-            : GridMetadataCommand.Run(app.Services);
+        return args[0] switch
+        {
+            GridReadCommand.Name => await GridReadCommand.RunAsync(app.Services, args[1]),
+            GridReconstructCommand.Name => await GridReconstructCommand.RunAsync(app.Services, args[1]),
+            _ => GridMetadataCommand.Run(app.Services)
+        };
     }
 }
 
