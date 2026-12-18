@@ -1,3 +1,4 @@
+using Cloud9.AI;
 using Cloud9.Analytics.Reports;
 using Cloud9.Grid;
 
@@ -9,15 +10,16 @@ internal static class ScoutingReportEndpoints
     {
         var reports = endpoints.MapGroup("/api/reports").AddEndpointFilter(ValorantEndpoints.HandleDataErrorsAsync);
         reports.MapGet("/scouting", (string? seriesId, string? teamId, string? map, GridReplayReader replay,
-            AntiStratReportService reports, CancellationToken token) =>
-            GetReportAsync(seriesId, teamId, map, replay, reports, recommendationsOnly: false, token));
+            AntiStratReportService reports, EvidenceRecommendationService recommendations, CancellationToken token) =>
+            GetReportAsync(seriesId, teamId, map, replay, reports, recommendations, recommendationsOnly: false, token));
         reports.MapGet("/recommendations", (string? seriesId, string? teamId, string? map, GridReplayReader replay,
-            AntiStratReportService reports, CancellationToken token) =>
-            GetReportAsync(seriesId, teamId, map, replay, reports, recommendationsOnly: true, token));
+            AntiStratReportService reports, EvidenceRecommendationService recommendations, CancellationToken token) =>
+            GetReportAsync(seriesId, teamId, map, replay, reports, recommendations, recommendationsOnly: true, token));
     }
 
     private static async Task<IResult> GetReportAsync(string? seriesId, string? teamId, string? map,
-        GridReplayReader replay, AntiStratReportService reports, bool recommendationsOnly, CancellationToken token)
+        GridReplayReader replay, AntiStratReportService reports, EvidenceRecommendationService recommendations,
+        bool recommendationsOnly, CancellationToken token)
     {
         if (!GridReplayReader.IsSeriesId(seriesId) || string.IsNullOrWhiteSpace(teamId))
         {
@@ -29,7 +31,7 @@ internal static class ScoutingReportEndpoints
             return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "GRID event file not found");
         }
 
-        var report = await reports.BuildAsync(seriesId, teamId, map, token);
+        var report = await recommendations.PrioritizeAsync(await reports.BuildAsync(seriesId, teamId, map, token), token);
         if (!recommendationsOnly)
         {
             return Results.Ok(report);

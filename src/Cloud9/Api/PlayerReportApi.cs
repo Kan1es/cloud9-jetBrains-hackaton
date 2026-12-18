@@ -1,3 +1,4 @@
+using Cloud9.AI;
 using Cloud9.Analytics.Operator.Tracking;
 using Cloud9.Analytics.Players.Advanced;
 using Cloud9.Analytics.Players.Performance;
@@ -27,6 +28,14 @@ internal static class PlayerReportApi
         services.AddSingleton<ReplayFrameGenerator>();
         services.AddSingleton<StrategyAggregationService>();
         services.AddSingleton<ZoneMappingService>();
+        services.AddOptions<LocalScoutingOptions>().BindConfiguration("ScoutingAI");
+        services.AddHttpClient<OllamaEvidenceModel>(http =>
+        {
+            http.BaseAddress = new Uri("http://127.0.0.1:11434/");
+            http.Timeout = TimeSpan.FromSeconds(10);
+            http.MaxResponseContentBufferSize = 32 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
+        services.AddTransient<EvidenceRecommendationService>();
     }
 
     public static void MapPlayerReportAnalytics(this IEndpointRouteBuilder endpoints)
