@@ -9,7 +9,13 @@ internal sealed class UtilityQueryService(UtilityStorage storage)
     private const string CastOrder = """
         ORDER BY occurred_at DESC, series_id, session, game_id,
             sequence_number DESC NULLS LAST, event_index DESC NULLS LAST, id
-        LIMIT $limit OFFSET $offset
+        """;
+    private const string CastSelect = """
+        SELECT id, series_id, session, game_id, round_id, round_number, map, team_id, player_id, player_name,
+            agent, side, ability_id, ability_name, slot, charges_consumed, occurred_at, round_time_ms, buy_phase,
+            quality, position_source, is_estimated_position, x, y, z, view_x, view_y, view_z,
+            grid_event_id, sequence_number, event_index, supplement_source_line
+        FROM utility_casts c
         """;
 
     public UtilityPage<UtilityCast> ListCasts(UtilityFilter filter, int limit, int offset, bool requireRound,
@@ -19,17 +25,21 @@ internal sealed class UtilityQueryService(UtilityStorage storage)
         {
             AddPage(command, limit, offset);
             return $"""
-                SELECT id, series_id, session, game_id, round_id, round_number, map, team_id, player_id, player_name,
-                    agent, side, ability_id, ability_name, slot, charges_consumed, occurred_at, round_time_ms, buy_phase,
-                    quality, position_source, is_estimated_position, x, y, z, view_x, view_y, view_z,
-                    grid_event_id, sequence_number, event_index, supplement_source_line
-                FROM utility_casts c
+                {CastSelect}
                 WHERE {CastFilter(command, filter)} {(requireRound ? "AND c.round_id IS NOT NULL" : "")}
-                {CastOrder}
+                {CastOrder} LIMIT $limit OFFSET $offset
                 """;
         }, ReadCast, token);
         return Page(rows, limit, offset);
     }
+
+    public IReadOnlyList<UtilityCast> ListClusteringCasts(UtilityFilter filter, CancellationToken token) =>
+        Read(command => $"""
+            {CastSelect}
+            WHERE {CastFilter(command, filter)} AND c.map IS NOT NULL AND c.ability_id IS NOT NULL
+                AND c.x IS NOT NULL AND c.y IS NOT NULL AND c.view_x IS NOT NULL AND c.view_y IS NOT NULL
+            {CastOrder}
+            """, ReadCast, token);
 
     public UtilityPage<UtilityRound> ListRounds(UtilityFilter filter, int limit, int offset, CancellationToken token)
     {

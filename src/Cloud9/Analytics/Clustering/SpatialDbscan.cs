@@ -12,7 +12,7 @@ public static class SpatialDbscan
     /// The radius uses XY units. MinPoints includes the point itself.
     /// </summary>
     public static int[] Cluster(IReadOnlyList<SpatialPoint> points, double radius,
-        double maxAngleDegrees, int minPoints)
+        double maxAngleDegrees, int minPoints, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(points);
         if (!double.IsFinite(radius) || radius < 0)
@@ -53,6 +53,7 @@ public static class SpatialDbscan
 
         bool FindCoreNeighbors(int index)
         {
+            token.ThrowIfCancellationRequested();
             neighbors.Clear();
             var center = points[index];
             for (var i = 0; i < points.Count; i++)

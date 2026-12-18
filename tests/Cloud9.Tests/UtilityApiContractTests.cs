@@ -14,17 +14,31 @@ public sealed class UtilityApiContractTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task UtilityRoutesExposeCastHistoryFilterValidationAndClusterProvider(bool useTestProvider)
+    public async Task UtilityRoutesExposeCastHistoryFilterValidationAndClusters(bool useClusterProvider)
     {
         using var fixture = new GridFixture();
         var storage = new UtilityStorage(fixture.Options);
-        storage.ReplaceSeries(UtilityFixtures.Series(), default);
+        var series = UtilityFixtures.Series();
+        var sample = series.Casts[0] with { OccurredAt = series.Casts[0].OccurredAt.AddSeconds(-1) };
+        storage.ReplaceSeries(series with
+        {
+            Casts =
+            [
+                ..series.Casts,
+                sample with { Id = "round-two", RoundId = "r2", RoundNumber = 2 },
+                sample with { Id = "no-round", RoundId = null, RoundNumber = null },
+                sample with { Id = "opposite", View = new(-1, 0, 0) },
+                sample with { Id = "distant-a", Position = new(500, 500, null) },
+                sample with { Id = "distant-b", Position = new(500, 510, null) },
+                sample with { Id = "distant-c", Position = new(510, 500, null) }
+            ]
+        }, default);
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddSingleton(storage);
         builder.Services.AddSingleton<UtilityQueryService>();
-        if (useTestProvider)
+        if (useClusterProvider)
         {
-            builder.Services.AddSingleton<IUtilityClusterProvider, TestClusterProvider>();
+            builder.Services.AddSingleton<IUtilityClusterProvider, SpatialUtilityClusterProvider>();
         }
         await using var app = builder.Build();
         app.MapUtilityEndpoints();
@@ -40,30 +54,32 @@ public sealed class UtilityApiContractTests
         var abilities = await http.GetFromJsonAsync<UtilityPage<UtilityAbility>>("/api/utility/abilities");
         Assert.Equal("shock-bolt", Assert.Single(abilities!.Items).AbilityId);
         using var invalid = await http.GetAsync("/api/utility/casts?fromMs=5&toMs=0");
-        using var clusters = await http.GetAsync("/api/utility/clusters");
+        using var clusters = await http.GetAsync("/api/utility/clusters?map=Ascent&limit=1");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        Assert.Equal(useTestProvider ? HttpStatusCode.OK : HttpStatusCode.NotImplemented, clusters.StatusCode);
-        if (useTestProvider)
+        Assert.Equal(useClusterProvider ? HttpStatusCode.OK : HttpStatusCode.NotImplemented, clusters.StatusCode);
+        if (useClusterProvider)
         {
             var page = await clusters.Content.ReadFromJsonAsync<UtilityPage<UtilityCluster>>();
-            Assert.Equal("example", Assert.Single(page!.Items).Id);
-            var examples = await http.GetFromJsonAsync<UtilityPage<UtilityHistoryExample>>("/api/utility/history?clusterId=example");
-            Assert.Equal("cast-1", Assert.Single(examples!.Items).Cast.Id);
+            Assert.True(page!.HasMore);
+            var cluster = Assert.Single(page.Items);
+            Assert.Equal(4, cluster.CastCount);
+            Assert.Equal(2, cluster.RoundCount);
+            Assert.Equal(new CastPosition(1, 2, 3), cluster.Centroid);
+            var secondPage = await http.GetFromJsonAsync<UtilityPage<UtilityCluster>>("/api/utility/clusters?limit=1&offset=1");
+            Assert.False(secondPage!.HasMore);
+            Assert.Null(Assert.Single(secondPage.Items).Centroid.Z);
+            var examples = await http.GetFromJsonAsync<UtilityPage<UtilityHistoryExample>>(
+                $"/api/utility/history?map=ascent&clusterId={cluster.Id}&limit=2");
+            Assert.True(examples!.HasMore);
+            Assert.Equal(new[] { "cast-2", "cast-1" }, examples.Items.Select(example => example.Cast.Id));
+            var lastPage = await http.GetFromJsonAsync<UtilityPage<UtilityHistoryExample>>(
+                $"/api/utility/history?map=ascent&clusterId={cluster.Id}&limit=2&offset=2");
+            Assert.False(lastPage!.HasMore);
+            Assert.Equal("/api/matches/42/games/g/rounds/r2", Assert.Single(lastPage.Items).SourceRoundUrl);
+            var empty = await http.GetFromJsonAsync<UtilityPage<UtilityCluster>>("/api/utility/clusters?map=bind");
+            Assert.Empty(empty!.Items);
             using var unknown = await http.GetAsync("/api/utility/history?clusterId=unknown");
             Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         }
-    }
-
-    private sealed class TestClusterProvider : IUtilityClusterProvider
-    {
-        public Task<UtilityPage<UtilityCluster>> ListAsync(UtilityFilter filter, int limit, int offset, CancellationToken token) =>
-            Task.FromResult(new UtilityPage<UtilityCluster>(
-                [new("example", "ascent", "sova", "shock-bolt", new(1, 2, 3), null, 2, 1)], limit, offset, false));
-
-        public Task<UtilityPage<UtilityCast>?> ListExamplesAsync(string clusterId, UtilityFilter filter, int limit, int offset,
-            CancellationToken token) =>
-            Task.FromResult<UtilityPage<UtilityCast>?>(clusterId == "example"
-                ? new([UtilityFixtures.Series().Casts[0]], limit, offset, false)
-                : null);
     }
 }

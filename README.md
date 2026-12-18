@@ -124,9 +124,11 @@ dotnet run --project src/Cloud9/Cloud9.csproj --no-launch-profile -- import-grid
 | `GET /api/utility/usage` | Число подходящих раундов, раундов с кастами и частота применения. |
 | `GET /api/utility/timings?bucketMs=5000` | Интервалы времени с количеством кастов. |
 | `GET /api/utility/history` | Исторические примеры со ссылкой на исходный раунд. |
-| `GET /api/utility/clusters` | Кластеры. Маршрут и параметр `clusterId` в истории возвращают `501` до регистрации реализации AN-105. |
+| `GET /api/utility/clusters` | Группы кастов с центроидом, средним направлением и числом кастов и раундов. |
 
 Фильтры кастов — `seriesId`, `session`, `gameId`, `roundId`, `map`, `teamId`, `playerId`, `agent`, `abilityId`, `side` (`attacker` или `defender`), `quality`, `fromMs`, `toMs`, `buyPhase` и `hasPosition`. Параметры `limit` и `offset` поддерживают постраничные ответы `casts`, `abilities`, `rounds`, `history` и `clusters`.
+
+DBSCAN группирует отфильтрованные касты по карте, агенту и способности. Радиус составляет 100 единиц XY, допустимая разница направлений составляет 30°, минимум для ядра кластера — три каста. Для исторических примеров передайте `clusterId` в `GET /api/utility/history` с теми же фильтрами. В примеры входят касты, привязанные к исходному раунду.
 
 Время каста отсчитывается от конца закупки и может быть отрицательным. Касты только из Supplement без однозначного раунда сохраняются с пустыми `roundId`, `roundTimeMs` и `buyPhase`. Позиция описывает точку каста. Поле `positionSource` показывает происхождение координат, а `isEstimatedPosition` отмечает интерполяцию, экстраполяцию и ближайший замер.
 

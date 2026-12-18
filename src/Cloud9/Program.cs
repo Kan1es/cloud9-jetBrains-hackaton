@@ -60,6 +60,7 @@ builder.Services.AddSingleton<GridReplayReader>();
 builder.Services.AddSingleton<GridAbilityNormalizer>();
 builder.Services.AddSingleton<UtilityStorage>();
 builder.Services.AddSingleton<UtilityQueryService>();
+builder.Services.AddSingleton<IUtilityClusterProvider, SpatialUtilityClusterProvider>();
 builder.Services.AddHttpClient(nameof(Cloud9ApiTransport));
 builder.Services.AddScoped<Cloud9ApiTransport>();
 builder.Services.AddScoped<UtilityApiClient>();
