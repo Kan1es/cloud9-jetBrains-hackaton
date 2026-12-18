@@ -6,9 +6,15 @@ using Cloud9.Infrastructure.Evidence;
 namespace Cloud9.Analytics.Reports;
 
 internal sealed class AntiStratReportService(GridReplayReader replay, RoundFeatureExtractor extractor,
-    OperatorWeaponTracker tracker, PatternEvidenceService evidence, IReportInsightRanker? ranker = null,
-    IReportCounterRules? rules = null)
+    OperatorWeaponTracker tracker, PatternEvidenceService evidence, IReportInsightRanker? ranker,
+    IReportCounterRules? rules)
 {
+    public AntiStratReportService(GridReplayReader replay, RoundFeatureExtractor extractor,
+        OperatorWeaponTracker tracker, PatternEvidenceService evidence)
+        : this(replay, extractor, tracker, evidence, new DefaultReportInsightRanker(), new DefaultReportCounterRules())
+    {
+    }
+
     public async Task<AntiStratReport> BuildAsync(string seriesId, string teamId, string? map = null,
         CancellationToken token = default)
     {
@@ -37,8 +43,9 @@ internal sealed class AntiStratReportService(GridReplayReader replay, RoundFeatu
                     .GroupBy(player => player.PlayerId, StringComparer.Ordinal)
                     .ToDictionary(group => group.Key, group => group.First().TeamId!, StringComparer.Ordinal);
                 var teamObserved = players.ContainsValue(teamId)
-                    || (features.AtLiveStart?.Teams ?? []).Concat(features.AtStart?.Teams ?? []).Any(team => team.TeamId == teamId);
-                if (!teamObserved || !rounds.TryAdd(scope, new(round.Map, players)))
+                    || (features.AtLiveStart?.Teams ?? []).Concat(features.AtStart?.Teams ?? [])
+                        .Concat(features.AtEnd?.Teams ?? []).Any(team => team.TeamId == teamId);
+                if (!teamObserved || !rounds.TryAdd(scope, new(round.Map?.ToLowerInvariant(), players)))
                 {
                     continue;
                 }
@@ -77,7 +84,7 @@ internal sealed class AntiStratReportService(GridReplayReader replay, RoundFeatu
         var resolved = await evidence.BuildAsync(rounds.Keys, observations.Select(observation => observation.Id), token);
         var indexed = resolved.Events.ToDictionary(item => item.Id);
         var verified = observations.Where(observation => indexed.ContainsKey(observation.Id)).Distinct().ToArray();
-        var mapCounts = rounds.Values.ToLookup(round => round.Map, StringComparer.OrdinalIgnoreCase);
+        var mapCounts = rounds.Values.ToLookup(round => round.Map);
         var insights = verified.GroupBy(item => (item.Section, item.Pattern, rounds[item.Id.Round].Map))
             .Select(group => new ReportInsight(group.Key.Section, group.Key.Pattern, group.Key.Map,
                 group.Select(item => item.Id.Round).Distinct().Count(), mapCounts[group.Key.Map].Count(),
