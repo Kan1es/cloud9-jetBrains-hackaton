@@ -26,6 +26,7 @@
     {
         _finding = finding;
         _open = true;
+        StateHasChanged();
     }
 
     private void Close() => _open = false;
