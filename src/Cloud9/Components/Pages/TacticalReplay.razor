@@ -1,12 +1,51 @@
 @page "/tactical-replay"
+@using Cloud9.Components.Replay
+@using Cloud9.Components.Maps
 <PageTitle>Tactical Replay | STRAT//IQ</PageTitle>
-<h1>Tactical Replay</h1>
-<p>Demo · @Series · Session @Session · @Game · Round @Round · @Ms ms</p>
+<div class="analysis-page">
+    <small>ASCENT · DEMO FRAMES</small>
+    <h1>Tactical Replay</h1>
+    @if (_clip is { } clip)
+    {
+        <p>@Series · Session @Session · @Game · Round @Round · @_time ms</p>
+        <div class="analysis-tools">
+            @foreach (var player in clip.Players)
+            {
+                <span>@player.Team · @player.Name · @Health(player) HP · @(player.At(_time) switch
+                    { null => "Position gap", { IsEstimated: true } => "Interpolated", _ => "Sample" })</span>
+            }
+        </div>
+        <TacticalMap Title="Round positions" MapLabel="Ascent · Demo" Layers="@Layers(clip)" AspectRatio="1">
+            <MapArtwork><ValorantMapArtwork Map="ValorantMapCatalog.Ascent" /></MapArtwork>
+        </TacticalMap>
+        <p>@clip.Focus ms · @clip.Event</p>
+        <p>@(clip.Focus + 1000) ms · Echo took 45 damage</p>
+    }
+    else { <p>No demo frames for this round.</p> }
+</div>
 
 @code {
-    [SupplyParameterFromQuery] public string Series { get; set; } = "demo-20261110";
-    [SupplyParameterFromQuery] public int Session { get; set; } = 1;
-    [SupplyParameterFromQuery] public string Game { get; set; } = "ascent-1";
-    [SupplyParameterFromQuery] public int Round { get; set; } = 3;
-    [SupplyParameterFromQuery] public int Ms { get; set; } = 8000;
+    [SupplyParameterFromQuery] public string? Series { get; set; }
+    [SupplyParameterFromQuery] public int? Session { get; set; }
+    [SupplyParameterFromQuery] public string? Game { get; set; }
+    [SupplyParameterFromQuery] public int? Round { get; set; }
+    [SupplyParameterFromQuery] public int? Ms { get; set; }
+    private int _time;
+    private DemoRound? _clip;
+
+    protected override void OnParametersSet()
+    {
+        Series ??= "demo-20261110";
+        Session ??= 1;
+        Game ??= "ascent-1";
+        Round ??= 3;
+        _clip = DemoRound.Find(Series, Session.Value, Game, Round.Value);
+        if (_clip != null) _time = Math.Clamp(Ms ?? _clip.Focus, 0, _clip.Times[^1]);
+    }
+
+    private int Health(DemoPlayer player) => _time >= _clip!.Focus + 1000 ? 100 - player.Damage : 100;
+
+    private TacticalMapLayer[] Layers(DemoRound clip) => clip.Players.GroupBy(p => p.Team)
+        .Select(team => new TacticalMapLayer(team.Key, team.Key, team.Where(p => p.At(_time) != null)
+            .Select(p => new TacticalMapEvent(p.Name, p.Name, p.Team, $"{Health(p)} HP", p.At(_time))).ToArray())).ToArray();
 }
