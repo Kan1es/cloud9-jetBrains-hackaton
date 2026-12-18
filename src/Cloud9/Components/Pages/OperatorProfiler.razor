@@ -1,5 +1,190 @@
 @page "/operator-profiler"
+@using Cloud9.Components.Pages.Operator
+@using Cloud9.Components.OperatorTimeline
+@using System.Globalization
+@inject IJSRuntime JS
 
 <PageTitle>Operator Profiler | STRAT//IQ</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">Operator Profiler</MudText>
+<div class="profiler">
+    <header>
+        <div>
+            <span class="eyebrow strat-number">STRAT//IQ · @(IsLive ? "GRID" : "DEMO DATA")</span>
+            <h1>Operator Profiler</h1>
+        </div>
+        <div class="filters">
+            @if (IsLive)
+            {
+                <span>Series @SeriesId · Player @PlayerId</span>
+            }
+            else
+            {
+            <label>Sniper
+                <select @bind="_player">
+                    @foreach (var player in DemoProfiles.Players)
+                    {
+                        <option value="@player">@player</option>
+                    }
+                </select>
+            </label>
+            }
+            <label>Map
+                <select @bind="_map" @bind:after="LoadAsync">
+                    @if (IsLive)
+                    {
+                        <option value="">All maps</option>
+                    }
+                    @foreach (var map in IsLive ? _maps : DemoProfiles.Maps)
+                    {
+                        <option value="@map">@map</option>
+                    }
+                </select>
+            </label>
+        </div>
+    </header>
+
+    <div aria-live="polite">
+        @if (_loading)
+        {
+            <p>Loading profile…</p>
+        }
+        else if (_failed)
+        {
+            <section class="empty strat-glass">
+                <h2>Operator API unavailable</h2>
+                <button @onclick="LoadAsync">Retry</button>
+                <a href="operator-profiler">View demo</a>
+            </section>
+        }
+        else if (Current.Profile is { ObservedRounds: > 0 } profile)
+        {
+            var rate = ((double)profile.RoundsWithPossession / profile.ObservedRounds).ToString("0.#%", CultureInfo.InvariantCulture);
+            <section class="summary strat-glass">
+                <div>
+                    <h2>@Current.PlayerId · @MapLabel</h2>
+                    <p>Operator possession</p>
+                    <strong class="rate strat-number">@rate</strong>
+                    <p>@profile.RoundsWithPossession of @profile.ObservedRounds observed rounds</p>
+                    <progress aria-label="Rounds with Operator possession" value="@profile.RoundsWithPossession" max="@profile.ObservedRounds"></progress>
+                    <p>Inventory snapshots available in @profile.RoundsWithInventorySnapshot rounds.</p>
+                </div>
+                <div>
+                    <h2>Confirmed weapon use</h2>
+                    <dl>
+                        <dt>Kills with Operator</dt><dd>@profile.ConfirmedKills</dd>
+                        <dt>Deaths to Operator</dt><dd>@profile.ConfirmedDeaths</dd>
+                    </dl>
+                    <p>Possession includes rounds where the player held the Operator without firing it.</p>
+                </div>
+            </section>
+            @if (_map.Length > 0)
+            {
+                <OperatorTimeline @key="(Current.PlayerId, _map)" Player="@Current.PlayerId" Map="@_map"
+                                  Demo="@(!IsLive)" Feed="@_feed" />
+            }
+            else
+            {
+                <p>Select a map to inspect position timing.</p>
+            }
+            <div class="breakdown">
+                <section class="strat-glass">
+                    <h2>Opening duels</h2>
+                    <p>@profile.OpeningSampleRounds rounds with opening data</p>
+                    <table>
+                        <thead><tr><th>Scope</th><th>Kills</th><th>Deaths</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">All weapons</th><td>@profile.OpeningKills</td><td>@profile.OpeningDeaths</td></tr>
+                            <tr><th scope="row">Holding Operator</th><td>@profile.OpeningKillsWhileHolding</td><td>@profile.OpeningDeathsWhileHolding</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+                <section class="strat-glass">
+                    <h2>Economy</h2>
+                    <p>Average credits at the end of the buy phase</p>
+                    <dl>
+                        <dt>Credits left</dt><dd>@Credits(profile.BuyEndMoney)</dd>
+                        <dt>Loadout value</dt><dd>@Credits(profile.BuyEndLoadout)</dd>
+                        <dt>Net worth</dt><dd>@Credits(profile.BuyEndNetWorth)</dd>
+                    </dl>
+                </section>
+            </div>
+        }
+        else
+        {
+            <section class="empty strat-glass">
+                <h2>No rounds for @Current.PlayerId · @MapLabel</h2>
+                <button type="button" @onclick="ResetFilters">Reset filters</button>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private string _player = DemoProfiles.Players[0];
+    private string _map = DemoProfiles.Maps[0];
+
+    [SupplyParameterFromQuery] public string? SeriesId { get; set; }
+    [SupplyParameterFromQuery] public string? PlayerId { get; set; }
+    private bool IsLive => !string.IsNullOrWhiteSpace(SeriesId) && !string.IsNullOrWhiteSpace(PlayerId);
+    private string MapLabel => _map.Length == 0 ? "All maps" : _map;
+    private string[] _maps = [];
+    private ProfileResponse? _response;
+    private ProfileResponse Current => IsLive ? _response ?? new(PlayerId!, null) : DemoProfiles.Get(_player, _map);
+    private bool _loading, _failed, _pending;
+    private int _version;
+
+    protected override void OnParametersSet()
+    {
+        _version++;
+        _failed = false;
+        _loading = _pending = IsLive;
+        _map = IsLive ? "" : DemoProfiles.Maps[0];
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_pending) return;
+        _pending = false;
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (!IsLive) return;
+        var version = ++_version;
+        _loading = true;
+        _failed = false;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/OperatorProfiler.razor.js");
+            if (version != _version) return;
+            var result = await module.InvokeAsync<ProfileResult>("loadProfile", SeriesId, PlayerId, _map);
+            if (version != _version) return;
+            _maps = result.Maps;
+            _response = result.Response;
+            _feed = result.Feed;
+        }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            if (version == _version) _failed = true;
+        }
+        finally
+        {
+            if (version == _version) _loading = false;
+        }
+    }
+
+    private PositionFeed? _feed;
+    private sealed record ProfileResult(string[] Maps, ProfileResponse Response, PositionFeed? Feed);
+
+    private Task ResetFilters()
+    {
+        _player = DemoProfiles.Players[0];
+        _map = IsLive ? "" : DemoProfiles.Maps[0];
+        return LoadAsync();
+    }
+
+    private static string Credits(EconomyMetric metric) =>
+        metric.Average?.ToString("N0", CultureInfo.InvariantCulture) ?? "—";
+}

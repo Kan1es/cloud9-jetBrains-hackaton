@@ -1,0 +1,81 @@
+@using Cloud9.Components.Maps
+@using System.Globalization
+
+<section class="timeline strat-glass" aria-label="Operator positions by time">
+    <header>
+        <h2>Position timing</h2>
+        <span aria-live="polite">@Selected.Length of @Samples.Length samples</span>
+    </header>
+    @if (Samples.Length == 0)
+    {
+        <p>No timed Operator positions for this selection.</p>
+    }
+    else
+    {
+        <div class="bins" role="group" aria-label="Seconds after buy phase">
+            @for (int i = 0; i < Labels.Length; i++)
+            {
+                var index = i;
+                <button type="button" aria-pressed="@((_bucket == index).ToString().ToLowerInvariant())"
+                        @onclick="() => _bucket = index">
+                    <b>@Counts[index]</b>
+                    <span class="bar" style="height: @(Counts[index] * 44 / Counts.Max())px"></span>
+                    @Labels[index]
+                </button>
+            }
+        </div>
+        <input type="range" min="0" max="3" step="1" aria-label="Time after buy phase"
+               aria-valuetext="@Labels[_bucket]" @bind="_bucket" @bind:event="oninput" />
+        <p>Seconds after the buy phase · @Labels[_bucket]</p>
+        @if (Selected.Length == 0)
+        {
+            <p>No positions in this interval.</p>
+        }
+        else if (Artwork is null && !Demo)
+        {
+            <p>Map calibration unavailable for @Map.</p>
+        }
+        else
+        {
+            <TacticalMap Title="Operator positions" MapLabel="@MapLabel" Layers="@Layers"
+                         AspectRatio="@(Artwork?.AspectRatio ?? 1.6)">
+                <MapArtwork>
+                    @if (Artwork is { } artwork)
+                    {
+                        <ValorantMapArtwork Map="@artwork" ShowCallouts="true" />
+                    }
+                    else
+                    {
+                        <TrainingSchematic />
+                    }
+                </MapArtwork>
+            </TacticalMap>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public string Map { get; set; } = "";
+    [Parameter] public bool Demo { get; set; }
+    [Parameter] public string Player { get; set; } = "";
+    private static readonly string[] Labels = ["0–20 s", "20–40 s", "40–60 s", "60+ s"];
+    private int _bucket;
+    private TimedPosition[] Samples = [];
+    private int[] Counts = [];
+    private TimedPosition[] Selected => Samples.Where(point => point.Bucket == _bucket).ToArray();
+    private ValorantMapDefinition? Artwork => ValorantMapCatalog.All.GetValueOrDefault(Map);
+    private string MapLabel => Artwork is null ? $"{Map} · Demo schematic" : Demo ? $"{Map} · Demo" : Map;
+    private TacticalMapLayer[] Layers => [new("operator", "Operator", Selected.Select((sample, index) =>
+        new TacticalMapEvent($"{_bucket}-{index}", sample.Round,
+            (sample.TimeMs / 1000d).ToString("0.###", CultureInfo.InvariantCulture) + " s",
+            $"{Player} · Operator possession", sample.Point, TacticalMapMarkerKind.Operator,
+            WorldPosition: sample.World)).ToArray(), TacticalMapMarkerKind.Operator)];
+
+    protected override void OnParametersSet()
+    {
+        Samples = Demo ? TimedPosition.Demo(Player, Map) : Feed?.Project(Artwork) ?? [];
+        Counts = Labels.Select((_, index) => Samples.Count(point => point.Bucket == index)).ToArray();
+    }
+
+    [Parameter] public PositionFeed? Feed { get; set; }
+}

@@ -1,0 +1,52 @@
+.timeline {
+    margin-top: 20px;
+    padding: clamp(12px, 2vw, 24px);
+    border-radius: 18px;
+}
+header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+h2 { font-size: 1.15rem; font-weight: 650; }
+header span, p { color: var(--strat-color-text-muted); font-size: .875rem; }
+p { margin: 8px 0 16px; }
+.bins {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin: 18px 0 6px;
+}
+button {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 0;
+    background: var(--strat-color-surface-raised);
+    border: 1px solid var(--strat-color-border);
+    border-radius: 10px;
+    color: inherit;
+    font-size: clamp(.7rem, 2vw, .875rem);
+    cursor: pointer;
+}
+button:hover, button[aria-pressed=true] {
+    border-color: var(--strat-color-interactive);
+    background: var(--strat-color-surface-selected);
+}
+.bar {
+    width: 65%;
+    background: var(--strat-color-brand);
+    opacity: .45;
+    border-radius: 4px 4px 0 0;
+}
+[aria-pressed=true] .bar { opacity: 1; }
+input {
+    width: 75%;
+    margin-inline: 12.5%;
+    accent-color: var(--strat-color-brand);
+    cursor: pointer;
+}
