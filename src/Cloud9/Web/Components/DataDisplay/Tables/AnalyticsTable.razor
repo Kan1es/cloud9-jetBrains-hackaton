@@ -1,0 +1,95 @@
+@namespace Cloud9.Web.Components.DataDisplay.Tables
+@using System.Globalization
+@typeparam TRow
+
+<div class="analytics-table">
+    <div class="table-scroll" role="region" aria-label="@Label" tabindex="0">
+        <table aria-label="@Label">
+            <thead>
+                <tr>
+                    @foreach (var column in Columns)
+                    {
+                        var selected = state.Column == column;
+                        <th scope="col" class="@CellClass(column)"
+                            aria-sort="@(selected ? (state.Descending ? "descending" : "ascending") : null)">
+                            @if (column.Sortable)
+                            {
+                                <button type="button" class="sort-button" @onclick="() => state.SortBy(column)">
+                                    @column.Heading
+                                    <span aria-hidden="true">@(selected ? (state.Descending ? "↓" : "↑") : "↕")</span>
+                                </button>
+                            }
+                            else
+                            {
+                                @column.Heading
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @if (Count == 0)
+                {
+                    <tr><td class="empty" colspan="@Math.Max(1, Columns.Count)">@(Rows is null ? UnavailableText : EmptyText)</td></tr>
+                }
+                else
+                {
+                    @foreach (var row in state.VisibleRows(Rows!, PageSize, Culture))
+                    {
+                        <tr>
+                            @foreach (var column in Columns)
+                            {
+                                var value = column.FormatValue(row, Culture);
+                                <td class="@CellClass(column)">
+                                    @if (value is null)
+                                    {
+                                        <span class="missing" aria-label="@UnavailableText">—</span>
+                                    }
+                                    else
+                                    {
+                                        @value
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (Count > PageSize)
+    {
+        <nav class="pagination" aria-label="@($"{Label} pagination")">
+            <span aria-live="polite">@FirstRow–@LastRow of @Count</span>
+            <button type="button" aria-label="Previous page" disabled="@(state.Page == 0)" @onclick="() => Move(-1)">Previous</button>
+            <button type="button" aria-label="Next page" disabled="@(state.Page + 1 == PageCount)" @onclick="() => Move(1)">Next</button>
+        </nav>
+    }
+</div>
+
+@code {
+    private readonly AnalyticsTableState<TRow> state = new();
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<AnalyticsColumn<TRow>> Columns { get; set; } = [];
+    [Parameter] public IReadOnlyList<TRow>? Rows { get; set; }
+    [Parameter] public int PageSize { get; set; } = 25;
+    [Parameter] public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
+    [Parameter] public string EmptyText { get; set; } = "No results";
+    [Parameter] public string UnavailableText { get; set; } = "Data unavailable";
+
+    private int Count => Rows?.Count ?? 0;
+    private int FirstRow => state.Page * PageSize + 1;
+    private int LastRow => FirstRow - 1 + Math.Min(PageSize, Count - FirstRow + 1);
+    private int PageCount => AnalyticsTableState<TRow>.PageCount(Count, PageSize);
+
+    protected override void OnParametersSet()
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(PageSize);
+        state.Update(Columns, Count, PageSize);
+    }
+
+    private void Move(int offset) => state.Move(offset, Count, PageSize);
+
+    private static string? CellClass(AnalyticsColumn<TRow> column) => column.Numeric ? "numeric" : null;
+}

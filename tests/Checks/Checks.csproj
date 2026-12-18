@@ -7,7 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Cloud9/Analytics/AntiStrat/**/*.cs" />
-    <Compile Include="../../src/Cloud9/Analytics/Classification/**/*.cs" />
+    <Compile Include="../../src/Cloud9/Analytics/Classification/Rules/StrategyRules.cs" />
+    <Compile Include="../../src/Cloud9/Analytics/Classification/Similarity/RoundSimilarity.cs" />
     <Compile Include="../../src/Cloud9/Components/Replay/ReplayClock.cs" />
   </ItemGroup>
 </Project>

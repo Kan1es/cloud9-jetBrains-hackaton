@@ -1,0 +1,32 @@
+{
+  "key": { "seriesId": "42", "session": 1, "gameId": "g1", "roundId": "r1" },
+  "map": "ascent",
+  "roundNumber": 1,
+  "liveStartsAtMs": 1250,
+  "items": [
+    {
+      "source": {
+        "id": "round-live",
+        "cursor": { "sequenceNumber": 2, "eventIndex": 0, "occurredAt": "2026-01-01T00:00:01.250Z", "session": 1 }
+      },
+      "timeMs": 1250,
+      "phase": 1,
+      "spike": 0,
+      "segment": 0,
+      "players": [
+        {
+          "id": "p1",
+          "teamId": "a",
+          "agent": "sova",
+          "alive": true,
+          "health": 100,
+          "position": {
+            "x": 120,
+            "y": -400,
+            "lastChangedAt": { "sequenceNumber": 2, "eventIndex": 0, "occurredAt": "2026-01-01T00:00:01.250Z", "session": 1 }
+          }
+        }
+      ]
+    }
+  ]
+}

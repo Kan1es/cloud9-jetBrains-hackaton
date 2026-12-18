@@ -21,7 +21,8 @@ internal static class MockScoutingMap
         string? ability = null,
         string? linkedEventId = null,
         double? areaRadius = null,
-        IReadOnlyList<TacticalMapPosition>? path = null) =>
+        IReadOnlyList<TacticalMapPosition>? path = null,
+        (double X, double Y)? aim = null) =>
         new(
             id,
             title,
@@ -34,7 +35,8 @@ internal static class MockScoutingMap
             world,
             linkedEventId,
             areaRadius,
-            path);
+            path,
+            aim is { } vector ? Map.ProjectHeading(world, vector.X, vector.Y) : null);
 
     public static IReadOnlyList<TacticalMapLayer> Layers { get; } =
     [
@@ -45,28 +47,28 @@ internal static class MockScoutingMap
                 "B Lane Nanoswarm cast",
                 "Round 3 · 0:08",
                 "Measured cast origin interpolated from movement samples as defenders anchor B Lane.",
-                new(-1239, -6770),
+                new(-1239, -6770, 120),
                 TacticalMapMarkerKind.AbilityCast,
                 agent: "Killjoy",
-                ability: "Nanoswarm"),
+                ability: "Nanoswarm", aim: (0, 1)),
             WorldEvent(
                 "b-cast-smoke",
                 "Market Dark Cover cast",
                 "Round 8 · 0:11",
                 "Measured cast origin from Market before attackers commit to B Main.",
-                new(189, -7413),
+                new(189, -7413, 160),
                 TacticalMapMarkerKind.AbilityCast,
                 agent: "Omen",
-                ability: "Dark Cover"),
+                ability: "Dark Cover", aim: (-1, 0)),
             WorldEvent(
                 "a-cast-recon",
                 "A Site Recon Bolt cast",
                 "Round 4 · 0:10",
                 "Measured opening Recon Bolt cast from A Site toward A Main.",
-                new(5975, -5984),
+                new(5975, -5984, 95),
                 TacticalMapMarkerKind.AbilityCast,
                 agent: "Sova",
-                ability: "Recon Bolt"),
+                ability: "Recon Bolt", aim: (0.2, 1)),
             new(
                 "b-followup",
                 "Follow-up utility cast",

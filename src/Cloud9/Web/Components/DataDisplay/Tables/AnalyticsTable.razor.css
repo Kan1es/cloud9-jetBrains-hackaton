@@ -1,0 +1,87 @@
+.analytics-table {
+    background: var(--strat-color-surface);
+    border: 1px solid var(--strat-color-border);
+    border-radius: 12px;
+    min-width: 0;
+}
+
+.table-scroll {
+    overflow-x: auto;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+th, td {
+    border-bottom: 1px solid var(--strat-color-border);
+    padding: 8px 12px;
+    text-align: left;
+}
+
+th {
+    background: var(--strat-color-surface-raised);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.numeric {
+    text-align: right;
+}
+
+td.numeric {
+    font-family: var(--strat-font-mono);
+    font-variant-numeric: tabular-nums;
+}
+
+button {
+    border: 1px solid var(--strat-color-border-control);
+    border-radius: 8px;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    min-height: 36px;
+    padding: 4px 10px;
+}
+
+.sort-button {
+    background: transparent;
+    border-color: transparent;
+    padding-inline: 0;
+}
+
+.sort-button span,
+.missing,
+.empty,
+.pagination {
+    color: var(--strat-color-text-muted);
+}
+
+[aria-sort] .sort-button span {
+    color: var(--strat-color-interactive);
+}
+
+.empty {
+    padding-block: 20px;
+    text-align: center;
+}
+
+.pagination {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    padding: 8px 12px;
+}
+
+button:disabled {
+    cursor: default;
+    opacity: .5;
+}
+
+button:focus-visible, .table-scroll:focus-visible {
+    outline: 2px solid var(--strat-color-interactive);
+    outline-offset: -2px;
+}

@@ -1,0 +1,182 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@using Cloud9.Components.Replay
+@inject IJSRuntime JS
+@using Cloud9.Components.Maps
+<PageTitle>Tactical Replay | STRAT//IQ</PageTitle>
+<div class="analysis-page">
+    <small>ASCENT · DEMO FRAMES</small>
+    <h1>Tactical Replay</h1>
+    <a href="anti-strat">Return to report and game plan</a>
+    @if (_clip is { } clip)
+    {
+        <p>@Series · Session @Session · @Game · Round @Round · @_time ms</p>
+        <button @onclick="Bookmark">Bookmark this moment</button>
+        <div class="analysis-tools">
+            <button id="toggle-playback" @onclick="Toggle">@(_playing ? "Pause" : "Play")</button>
+            <button @onclick="_clock.Previous">Previous event</button>
+            <button @onclick="_clock.Next">Next event</button>
+            <select aria-label="Playback speed" @bind="_clock.Speed">
+                <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
+            </select>
+            <select aria-label="Round" value="@Round" @onchange="ChangeRound">
+                @foreach (var number in _availableRounds)
+                {
+                    <option value="@number">Round @number</option>
+                }
+            </select>
+        </div>
+        <small>Space · Play / pause　← → · Seek 5 s　[ ] · Speed</small>
+        <input aria-label="Replay time" type="range" min="0" max="@_clock.End" value="@_time"
+               @oninput="e => _clock.Seek(int.Parse(e.Value!.ToString()!))" />
+        <div class="analysis-tools">
+            @foreach (var player in clip.Players)
+            {
+                <span>@player.Team · @player.Name · @Health(player) HP · @(player.At(_time) switch
+                    { null => "Position gap", { IsEstimated: true } => "Interpolated", _ => "Sample" })</span>
+            }
+        </div>
+        <TacticalMap Title="Round positions" MapLabel="Ascent · Demo" Layers="@Layers(clip)" AspectRatio="1">
+            <MapArtwork><ValorantMapArtwork Map="ValorantMapCatalog.Ascent" /></MapArtwork>
+        </TacticalMap>
+        <p>@clip.Focus ms · @clip.Event</p>
+        <p>@(clip.Focus + 1000) ms · Echo took 45 damage</p>
+    }
+    else { <p>No demo frames for this round.</p> }
+    <section class="strat-glass">
+        <h2>Round bookmarks</h2>
+        <p role="status">@_storageMessage</p>
+        @foreach (var entry in _bookmarks)
+        {
+            <div class="analysis-tools">
+                <a href="@entry.Url">@entry.Series · R@(entry.Round) · @entry.Time ms</a>
+                <button @onclick="() => Remove(entry)">Remove bookmark</button>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private const string BookmarkKey = "strat.bookmarks.v1";
+    private readonly List<Moment> _bookmarks = [];
+    private string _storageMessage = "";
+    private record Moment(string Series, int Session, string Game, int Round, int Time)
+    {
+        public string Url => $"tactical-replay?series={Series}&session={Session}&game={Game}&round={Round}&ms={Time}";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", BookmarkKey);
+            if (json is null) return;
+            var saved = System.Text.Json.JsonSerializer.Deserialize<Moment[]>(json);
+            foreach (var item in saved ?? [])
+            {
+                if (item != null && DemoRound.Find(item.Series, item.Session, item.Game, item.Round) is { } demo
+                    && item.Time >= 0 && item.Time <= demo.Times[^1] && !_bookmarks.Contains(item)) _bookmarks.Add(item);
+            }
+        }
+        catch (Exception ex) when (ex is JSException or System.Text.Json.JsonException)
+        {
+            _storageMessage = "Could not read bookmarks.";
+        }
+        StateHasChanged();
+    }
+
+    private Task Bookmark()
+    {
+        var item = new Moment(Series!, Session!.Value, Game!, Round!.Value, _time);
+        if (!_bookmarks.Contains(item)) _bookmarks.Add(item);
+        return SaveBookmarks();
+    }
+
+    private Task Remove(Moment item)
+    {
+        _bookmarks.Remove(item);
+        return SaveBookmarks();
+    }
+
+    private async Task SaveBookmarks()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", BookmarkKey, System.Text.Json.JsonSerializer.Serialize(_bookmarks));
+            _storageMessage = "Bookmarks saved on this device.";
+        }
+        catch (JSException) { _storageMessage = "Bookmarks unavailable after reload."; }
+    }
+    [SupplyParameterFromQuery] public string? Series { get; set; }
+    [SupplyParameterFromQuery] public int? Session { get; set; }
+    [SupplyParameterFromQuery] public string? Game { get; set; }
+    [SupplyParameterFromQuery] public int? Round { get; set; }
+    [SupplyParameterFromQuery] public int? Ms { get; set; }
+    private ReplayClock _clock = new([0]);
+    private int _time => _clock.Time;
+    private bool _playing;
+    private CancellationTokenSource? _playback;
+
+    private int[] _availableRounds = [];
+
+    private void ChangeRound(ChangeEventArgs args) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["round"] = int.Parse(args.Value!.ToString()!), ["ms"] = 0
+        }));
+
+    public void Dispose()
+    {
+        _playing = false;
+        _playback?.Cancel();
+        _playback?.Dispose();
+        _playback = null;
+    }
+
+    private async Task Toggle()
+    {
+        if (_playing) { Dispose(); return; }
+        if (_time == _clock.End) _clock.Seek(0);
+        _playback = new();
+        var token = _playback.Token;
+        _playing = true;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            while (_time < _clock.End)
+            {
+                await Task.Delay(100, token);
+                token.ThrowIfCancellationRequested();
+                _clock.Advance(timer.Elapsed.TotalMilliseconds);
+                timer.Restart();
+                StateHasChanged();
+            }
+            Dispose();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+    private DemoRound? _clip;
+
+    protected override void OnParametersSet()
+    {
+        Series ??= "demo-20261110";
+        Session ??= 1;
+        Game ??= "ascent-1";
+        Round ??= 3;
+        _availableRounds = Enumerable.Range(1, 24).Where(n => DemoRound.Find(Series, Session.Value, Game, n) != null).ToArray();
+        _clip = DemoRound.Find(Series, Session.Value, Game, Round.Value);
+        Dispose();
+        if (_clip != null)
+        {
+            _clock = new(_clip.Times);
+            _clock.Seek(Ms ?? _clip.Focus);
+        }
+    }
+
+    private int Health(DemoPlayer player) => _time >= _clip!.Focus + 1000 ? 100 - player.Damage : 100;
+
+    private TacticalMapLayer[] Layers(DemoRound clip) => clip.Players.GroupBy(p => p.Team)
+        .Select(team => new TacticalMapLayer(team.Key, team.Key, team.Where(p => p.At(_time) != null)
+            .Select(p => new TacticalMapEvent(p.Name, p.Name, p.Team, $"{Health(p)} HP", p.At(_time))).ToArray())).ToArray();
+}

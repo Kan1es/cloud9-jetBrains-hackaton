@@ -1,0 +1,181 @@
+@using Cloud9.AI
+@using Cloud9.Analytics.Reports
+@using Cloud9.Grid
+@using Cloud9.Infrastructure.Evidence
+@using Microsoft.AspNetCore.WebUtilities
+@inject AntiStratReportService Reports
+@inject EvidenceRecommendationService Recommendations
+@inject GridReplayReader Replay
+@implements IDisposable
+
+<section class="scouting-input strat-glass" aria-label="Scouting report inputs">
+    <h2>Analyze a GRID match</h2>
+    <form @onsubmit="LoadAsync" @onsubmit:preventDefault>
+        <label>Series ID <input @bind="_series" inputmode="numeric" required /></label>
+        <label>Opponent team ID <input @bind="_opponent" required="@(_perspective == "opponent")" /></label>
+        <label>Own team ID <input @bind="_ownTeam" required="@(_perspective == "self")" /></label>
+        <label>Map <input @bind="_map" placeholder="All maps" /></label>
+        <label>Perspective
+            <select @bind="_perspective">
+                <option value="opponent">Opponent</option>
+                <option value="self">Own team</option>
+            </select>
+        </label>
+        <button type="submit" disabled="@_busy">Analyze match</button>
+        <button type="button" disabled="@_busy" @onclick="UseDemoAsync">View demo</button>
+    </form>
+
+    @if (_busy)
+    {
+        <p role="status">Analyzing the local GRID feed…</p>
+    }
+    @if (_error is not null)
+    {
+        <p role="alert">@_error</p>
+    }
+</section>
+
+@if (_report is { } report)
+{
+    <section class="scouting-live" aria-label="GRID scouting report">
+        <header>
+            <h1>Anti-Strat Intelligence</h1>
+            <p>@_reportPerspective · Series @report.SeriesId · Team @report.TeamId · @(report.Map ?? "All maps")</p>
+        </header>
+        <p>Counts cover completed rounds with the selected team. Missing events can reduce coverage.</p>
+        <div class="coverage-grid">
+            @foreach (var entry in report.Coverage)
+            {
+                <div class="strat-glass"><strong>@entry.Section</strong><br />@entry.RoundsWithEvidence / @entry.EligibleRounds rounds with evidence</div>
+            }
+        </div>
+        @if (report.Insights.Count == 0)
+        {
+            <p role="status">No verified patterns match this team and map.</p>
+        }
+        else
+        {
+            <div class="insight-grid">
+                @foreach (var insight in report.Insights)
+                {
+                    <article class="strat-glass">
+                        <h2>@insight.Pattern</h2>
+                        <p>@insight.Section · @(insight.Map ?? "Unknown map")</p>
+                        <strong>@insight.ObservedRounds of @insight.EligibleRounds eligible rounds</strong>
+                        <details>
+                            <summary>Evidence (@insight.Evidence.Count)</summary>
+                            <ul class="evidence-list">
+                                @foreach (var entry in insight.Evidence.Take(20))
+                                {
+                                    <li><a href="@ReplayLink(entry)">Session @entry.Id.Round.Session · Game @entry.Id.Round.GameId · Round @entry.Id.Round.RoundId · @entry.Type</a>
+                                        <time datetime="@entry.Cursor.OccurredAt.ToString("O")">@entry.Cursor.OccurredAt.ToString("HH:mm:ss 'UTC' zzz")</time></li>
+                                }
+                            </ul>
+                            @if (insight.Evidence.Count > 20) { <p>Showing 20 of @insight.Evidence.Count events.</p> }
+                        </details>
+                    </article>
+                }
+            </div>
+        }
+        <h2>Recommendations</h2>
+        @if (report.Recommendations.Count == 0)
+        {
+            <p>There is insufficient evidence for a recommendation.</p>
+        }
+        <ol class="recommendations">
+            @foreach (var item in report.Recommendations)
+            {
+                <li class="strat-glass">
+                    <p>@item.Text</p>
+                    <ul>
+                        @foreach (var id in item.Evidence)
+                        {
+                            @if (_evidence.TryGetValue(id, out var entry))
+                            {
+                                <li><a href="@ReplayLink(entry)">Replay round @id.Round.RoundId · @entry.Type</a></li>
+                            }
+                        }
+                    </ul>
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    [Parameter] public EventCallback<bool> DemoChanged { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private string _series = "";
+    private string _opponent = "";
+    private string _ownTeam = "";
+    private string _map = "";
+    private string _perspective = "opponent";
+    private string? _reportPerspective;
+    private string? _error;
+    private bool _busy;
+    private AntiStratReport? _report;
+    private Dictionary<EvidenceEventId, PatternEvidenceEvent> _evidence = [];
+
+    private async Task LoadAsync()
+    {
+        if (_busy) return;
+        var series = _series.Trim();
+        var self = _perspective == "self";
+        var team = (self ? _ownTeam : _opponent).Trim();
+        if (!GridReplayReader.IsSeriesId(series) || team.Length == 0)
+        {
+            _error = "Provide a numeric series ID and a team ID for the selected perspective.";
+            return;
+        }
+        _error = null;
+        _busy = true;
+        _report = null;
+        await DemoChanged.InvokeAsync(false);
+        var token = _lifetime.Token;
+        try
+        {
+            if (Replay.FindFeed(series) is null)
+            {
+                _error = $"No local GRID event file was found for series {series}.";
+                return;
+            }
+            var map = string.IsNullOrWhiteSpace(_map) ? null : _map.Trim();
+            var report = await Reports.BuildAsync(series, team, map, token);
+            _report = await Recommendations.PrioritizeAsync(report, token);
+            _reportPerspective = self ? "Own team" : "Opponent";
+            _evidence = report.Insights.SelectMany(insight => insight.Evidence).DistinctBy(entry => entry.Id)
+                .ToDictionary(entry => entry.Id);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or System.Text.Json.JsonException
+            or UnauthorizedAccessException)
+        {
+            _error = "The local GRID feed could not be read.";
+        }
+        finally { _busy = false; }
+    }
+
+    private Task UseDemoAsync()
+    {
+        _report = null;
+        _error = null;
+        return DemoChanged.InvokeAsync(true);
+    }
+
+    internal static string ReplayLink(PatternEvidenceEvent entry) => QueryHelpers.AddQueryString("/tactical-replay",
+        new Dictionary<string, string?>
+        {
+            ["seriesId"] = entry.Id.Round.SeriesId,
+            ["session"] = entry.Id.Round.Session.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["gameId"] = entry.Id.Round.GameId,
+            ["roundId"] = entry.Id.Round.RoundId,
+            ["eventId"] = entry.Id.EventId
+        });
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

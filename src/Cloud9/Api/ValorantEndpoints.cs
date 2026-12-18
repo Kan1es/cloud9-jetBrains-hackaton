@@ -30,14 +30,14 @@ internal static class ValorantEndpoints
                 detail: "Use a limit from 1 to 100 and a non-negative integer offset.");
         }
 
-        return Results.Ok(new { items = queries.ListMatches(pageSize, start, token), limit = pageSize, offset = start });
+        return Results.Ok(new GridMatchPage(queries.ListMatches(pageSize, start, token), pageSize, start));
     }
 
     private static IResult GetMatch(string seriesId, GridMatchQueries queries, GridReplayReader replay, CancellationToken token)
     {
         var games = queries.ListGames(seriesId, token);
         return games.Count > 0
-            ? Results.Ok(new { seriesId, hasReplay = replay.FindFeed(seriesId) is not null, games })
+            ? Results.Ok(new GridMatchDetails(seriesId, replay.FindFeed(seriesId) is not null, games))
             : NotFound("Match not found");
     }
 
@@ -49,7 +49,7 @@ internal static class ValorantEndpoints
             return NotFound("GRID event file not found");
         }
 
-        var rounds = new List<RoundSummary>();
+        var rounds = new List<GridRoundSummary>();
         await foreach (var round in replay.ReadGameRoundsAsync(path, seriesId, gameId, token))
         {
             rounds.Add(new(round.RoundId, round.RoundNumber, round.Started.Cursor.OccurredAt,
@@ -88,7 +88,7 @@ internal static class ValorantEndpoints
             : ValueTask.FromResult<object?>(NotFound("Game not found in this match"));
     }
 
-    private static async ValueTask<object?> HandleDataErrorsAsync(EndpointFilterInvocationContext context,
+    internal static async ValueTask<object?> HandleDataErrorsAsync(EndpointFilterInvocationContext context,
         EndpointFilterDelegate next)
     {
         try
@@ -107,8 +107,4 @@ internal static class ValorantEndpoints
 
     private static IResult NotFound(string title) =>
         Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
-
-    private sealed record RoundSummary(
-        string RoundId, int? RoundNumber, DateTimeOffset StartedAt, DateTimeOffset? LiveStartedAt,
-        DateTimeOffset? EndedAt, string? WinnerTeamId, int KillCount, int CastCount);
 }

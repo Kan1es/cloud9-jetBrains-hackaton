@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Cloud9.Components.Maps;
 
-public readonly record struct ValorantWorldPosition(double X, double Y)
+public readonly record struct ValorantWorldPosition(double X, double Y, double? Z = null)
 {
     public string FormatCoordinates() => string.Create(CultureInfo.InvariantCulture, $"X {X:0} · Y {Y:0}");
 }
@@ -51,6 +51,19 @@ public sealed record ValorantMapDefinition(
 
     public TacticalMapPosition WorldToNormalized(ValorantWorldPosition world, bool isEstimated = false) =>
         WorldToNormalized(world.X, world.Y, isEstimated);
+
+    public double? ProjectHeading(ValorantWorldPosition origin, double directionX, double directionY)
+    {
+        if (!double.IsFinite(directionX) || !double.IsFinite(directionY) || (directionX == 0 && directionY == 0))
+        {
+            return null;
+        }
+
+        var start = WorldToNormalized(origin);
+        var end = WorldToNormalized(origin.X + directionX, origin.Y + directionY);
+        var degrees = Math.Atan2((end.X - start.X) * AspectRatio, start.Y - end.Y) * 180 / Math.PI;
+        return (degrees + 360) % 360;
+    }
 
     public bool TryWorldToNormalized(double worldX, double worldY, bool isEstimated, out TacticalMapPosition? position)
     {
