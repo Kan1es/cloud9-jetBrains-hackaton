@@ -1,5 +1,6 @@
 using Cloud9.Analytics.Utility.Queries;
 using Cloud9.Api;
+using Cloud9.Api.Endpoints.Operator;
 using Cloud9.Api.Endpoints.Utility;
 using Cloud9.Components;
 using Cloud9.Grid;
@@ -58,6 +59,7 @@ builder.Services.AddSingleton<GridAbilitySupplementImporter>();
 builder.Services.AddSingleton<GridMatchQueries>();
 builder.Services.AddSingleton<GridReplayReader>();
 builder.Services.AddPlayerReportAnalytics();
+builder.Services.AddOperatorAnalytics();
 builder.Services.AddSingleton<GridAbilityNormalizer>();
 builder.Services.AddSingleton<UtilityStorage>();
 builder.Services.AddLocalImports();
@@ -107,6 +109,7 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapValorantEndpoints();
 app.MapPlayerReportAnalytics();
+app.MapOperatorEndpoints();
 app.MapUtilityEndpoints();
 app.MapLocalImports();
 app.MapRazorComponents<App>()
