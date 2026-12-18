@@ -1,5 +1,6 @@
 using Cloud9.Components.Maps;
 using Cloud9.Scouting;
+using Cloud9.Components.Pages;
 
 namespace Cloud9.Components.Replay;
 
@@ -25,7 +26,8 @@ internal record DemoRound(int Focus, string Event, DemoPlayer[] Players)
     public static DemoRound? Find(string series, int session, string game, int round)
     {
         if (session != 1 || game != "ascent-1") return null;
-        var evidence = MockOpponentScoutingReport.Report.Findings.SelectMany(item => item.Evidence)
+        var evidence = DemoScouting.Get(false).Findings.Concat(DemoScouting.Get(true).Findings)
+            .SelectMany(item => item.Evidence)
             .FirstOrDefault(item => $"demo-{item.Match.Date:yyyyMMdd}" == series && item.Round == round);
         var focus = evidence is null ? (series, round) switch
         {
@@ -38,6 +40,7 @@ internal record DemoRound(int Focus, string Event, DemoPlayer[] Players)
         if (focus == 0) return null;
         var anchor = MockScoutingMap.Layers.SelectMany(layer => layer.Events)
             .FirstOrDefault(item => item.Id == evidence?.MapEventId)?.Position;
+        if (anchor?.IsEstimated == true) anchor = null;
         double x = anchor?.X ?? .55, y = anchor?.Y ?? .48;
         return new(focus, evidence?.Note ?? "Demo site entry",
         [
