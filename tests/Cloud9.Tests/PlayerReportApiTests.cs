@@ -24,7 +24,7 @@ public sealed class PlayerReportApiTests
         using var http = new HttpClient { BaseAddress = new Uri(Assert.Single(app.Urls)) };
 
         var strategies = await http.GetFromJsonAsync<StrategySample[]>(
-            "/api/strategies?seriesId=42&teamId=b&map=ASCENT&side=DEFENDER");
+            "/api/strategies?seriesId=42&teamId=b&map=ASCENT&side=DEFENDER&kind=observed");
         var group = Assert.Single(strategies!);
         Assert.Equal(3, group.EligibleRounds);
         var opening = Assert.Single(group.Strategies);

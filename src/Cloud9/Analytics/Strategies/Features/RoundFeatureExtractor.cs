@@ -6,7 +6,8 @@ namespace Cloud9.Analytics.Strategies.Features;
 
 internal sealed class RoundFeatureExtractor(GridRoundExtractor extractor, GridMatchReconstructor reconstructor)
 {
-    public async IAsyncEnumerable<RoundFeatures> ReadAsync(string path, [EnumeratorCancellation] CancellationToken token = default)
+    public async IAsyncEnumerable<RoundFeatures> ReadAsync(string path,
+        [EnumeratorCancellation] CancellationToken token = default, bool includeStrategyPositions = false)
     {
         var rounds = new List<GridExtractedRound>();
         await foreach (var round in extractor.ReadAsync(path, token))
@@ -30,6 +31,7 @@ internal sealed class RoundFeatureExtractor(GridRoundExtractor extractor, GridMa
         }
         var states = new Dictionary<GridEventReference, RoundStateFeatures>();
         var plants = new Dictionary<(int Session, string Game, string Round), List<RoundPlant>>();
+        var positions = new Dictionary<(int Session, string Game, string Round), List<RoundPositionObservation>>();
         var reverted = new HashSet<(int Session, string EventId)>();
         await foreach (var item in reconstructor.ReadEventsAsync(path, token))
         {
@@ -44,6 +46,20 @@ internal sealed class RoundFeatureExtractor(GridRoundExtractor extractor, GridMa
             if (anchors.Contains(source))
             {
                 states[source] = Snapshot(source, game, round);
+            }
+            if (includeStrategyPositions && round.Phase == GridRoundPhase.Live && round.Spike == GridSpikeStatus.NotPlanted)
+            {
+                var key = (state.Cursor.Session, game.Id, round.Id);
+                foreach (var player in game.Players.Values)
+                {
+                    if (player.TeamId is not { } team || player.Alive == false
+                        || player.LastKnownPosition is not { } point || point.LastChangedAt != source.Cursor)
+                    {
+                        continue;
+                    }
+                    if (!positions.TryGetValue(key, out var observations)) positions.Add(key, observations = []);
+                    observations.Add(new(source, player.Id, team, new(point.X, point.Y)));
+                }
             }
             if (state.EventType is "player-completed-plantBomb" or "team-completed-plantBomb")
             {
@@ -66,13 +82,24 @@ internal sealed class RoundFeatureExtractor(GridRoundExtractor extractor, GridMa
                 Compare(candidate.Source.Cursor, round.Started.Cursor) >= 0
                 && (round.Ended is not { } end || Compare(candidate.Source.Cursor, end.Cursor) < 0)
                 && !reverted.Contains((round.Session, candidate.Source.Id)));
-            yield return new(round, round.Ended is { } ending ? Time(ending.Cursor, live) : null,
+            var features = new RoundFeatures(round, round.Ended is { } ending ? Time(ending.Cursor, live) : null,
                 states.GetValueOrDefault(round.Started),
                 round.LiveStarted is { } start ? states.GetValueOrDefault(start) : null,
                 round.Ended is { } finish ? states.GetValueOrDefault(finish) : null,
                 [.. round.Kills.Select(kill => new TimedRoundKill(kill, Time(kill.Source.Cursor, live), IsLive(kill.Source.Cursor, live)))],
                 [.. round.Casts.Select(cast => new TimedRoundCast(cast, Time(cast.Source.Cursor, live), IsLive(cast.Source.Cursor, live)))],
                 plant is null ? null : plant with { RoundTimeMs = Time(plant.Source.Cursor, live) });
+            if (live is { } liveCursor && plant is not null
+                && positions.TryGetValue((round.Session, round.GameId, round.RoundId), out var observations))
+            {
+                features = features with
+                {
+                    StrategyPositions = [.. observations.Where(sample => Compare(sample.Source.Cursor, liveCursor) >= 0
+                        && Compare(sample.Source.Cursor, plant.Source.Cursor) < 0
+                        && !reverted.Contains((round.Session, sample.Source.Id)))]
+                };
+            }
+            yield return features;
         }
     }
 

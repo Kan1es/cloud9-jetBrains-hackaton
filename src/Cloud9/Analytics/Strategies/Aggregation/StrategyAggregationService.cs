@@ -9,7 +9,10 @@ internal sealed record StrategyRoundContext(RoundFeatures Features, string TeamI
 internal sealed record StrategyObservation(string StrategyId, long? TimingMs, IReadOnlyList<string> EvidenceEventIds);
 
 internal sealed record StrategySample(string? Map, string? Side, int EligibleRounds, int ClassifiedRounds,
-    IReadOnlyList<StrategyAggregate> Strategies);
+    IReadOnlyList<StrategyAggregate> Strategies)
+{
+    public int UnknownRounds => EligibleRounds - ClassifiedRounds;
+}
 
 internal sealed record StrategyAggregate(string StrategyId, int ObservedRounds, int EligibleRounds,
     int KnownOutcomes, int Wins, int TimingSamples, double? AverageTimingMs,
@@ -24,7 +27,7 @@ internal sealed class StrategyAggregationService(GridReplayReader replay, RoundF
 {
     public async Task<IReadOnlyList<StrategySample>> AnalyzeAsync(string seriesId, string teamId,
         ZoneMappingService zones, Func<StrategyRoundContext, StrategyObservation?> classify,
-        CancellationToken token = default)
+        CancellationToken token = default, bool includeStrategyPositions = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(seriesId);
         ArgumentException.ThrowIfNullOrWhiteSpace(teamId);
@@ -35,7 +38,7 @@ internal sealed class StrategyAggregationService(GridReplayReader replay, RoundF
         }
 
         var rounds = new Dictionary<EvidenceRound, ClassifiedRound>();
-        await foreach (var features in extractor.ReadAsync(path, token))
+        await foreach (var features in extractor.ReadAsync(path, token, includeStrategyPositions))
         {
             var round = features.Round;
             if (round.SeriesId != seriesId)

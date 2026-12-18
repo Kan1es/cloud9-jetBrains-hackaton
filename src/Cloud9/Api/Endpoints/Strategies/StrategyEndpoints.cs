@@ -1,3 +1,4 @@
+using Cloud9.Analytics.Classification.Rules;
 using Cloud9.Analytics.Strategies.Aggregation;
 using Cloud9.Analytics.Strategies.Drift;
 using Cloud9.Analytics.Strategies.Zones;
@@ -24,22 +25,24 @@ internal static class StrategyEndpoints
         return Results.Ok(await drift.CompareAsync(baselineSeriesId, comparisonSeriesId, teamId, token));
     }
 
-    private static async Task<IResult> GetStrategiesAsync(string? seriesId, string? teamId, string? map, string? side,
+    private static async Task<IResult> GetStrategiesAsync(string? seriesId, string? teamId, string? map, string? side, string? kind,
         GridReplayReader replay, StrategyAggregationService aggregation, ZoneMappingService zones, CancellationToken token)
     {
-        if (!GridReplayReader.IsSeriesId(seriesId) || string.IsNullOrWhiteSpace(teamId)
+        if (!GridReplayReader.IsSeriesId(seriesId) || string.IsNullOrWhiteSpace(teamId) || kind is not (null or "tactical" or "observed")
             || (side is not null && !side.Equals("attacker", StringComparison.OrdinalIgnoreCase)
                 && !side.Equals("defender", StringComparison.OrdinalIgnoreCase)))
         {
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid strategy filters",
-                detail: "Provide a numeric seriesId and a teamId. Use attacker or defender for side.");
+                detail: "Provide a numeric seriesId and a teamId. Use attacker or defender for side and tactical or observed for kind.");
         }
         if (replay.FindFeed(seriesId) is null)
         {
             return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "GRID event file not found");
         }
 
-        var groups = await aggregation.AnalyzeAsync(seriesId, teamId, zones, ObservedStrategyClassifier.Classify, token);
+        var observed = kind == "observed";
+        var groups = await aggregation.AnalyzeAsync(seriesId, teamId, observed ? zones : TacticalStrategyClassifier.Zones,
+            observed ? ObservedStrategyClassifier.Classify : TacticalStrategyClassifier.Classify, token, includeStrategyPositions: !observed);
         return Results.Ok(groups.Where(group => (map is null || string.Equals(group.Map, map, StringComparison.OrdinalIgnoreCase))
             && (side is null || string.Equals(group.Side, side, StringComparison.OrdinalIgnoreCase))));
     }

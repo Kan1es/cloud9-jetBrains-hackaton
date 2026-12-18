@@ -6,6 +6,8 @@ internal sealed record RoundFeatures(GridExtractedRound Round, long? LiveDuratio
     RoundStateFeatures? AtStart, RoundStateFeatures? AtLiveStart, RoundStateFeatures? AtEnd,
     IReadOnlyList<TimedRoundKill> Kills, IReadOnlyList<TimedRoundCast> Casts, RoundPlant? FirstPlant)
 {
+    public IReadOnlyList<RoundPositionObservation> StrategyPositions { get; init; } = [];
+
     public TimedRoundKill? FirstEnemyKill => Kills.FirstOrDefault(kill => kill.AfterFreezeTime == true
         && kill.Event.Type == "player-killed-player");
 }
@@ -21,3 +23,5 @@ internal sealed record TimedRoundKill(GridKill Event, long? RoundTimeMs, bool? A
 internal sealed record TimedRoundCast(GridAbilityCast Event, long? RoundTimeMs, bool? AfterFreezeTime);
 internal sealed record RoundPlant(GridEventReference Source, long? RoundTimeMs, string? PlayerId, string? TeamId,
     GridEventPosition? Position);
+internal sealed record RoundPositionObservation(GridEventReference Source, string PlayerId, string TeamId,
+    GridEventPosition Position);
