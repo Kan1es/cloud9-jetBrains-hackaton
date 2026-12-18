@@ -1,6 +1,9 @@
 using Cloud9.Api;
+using Cloud9.Api.Endpoints.Operator;
+using Cloud9.Api.Endpoints.Replay;
 using Cloud9.Components;
 using Cloud9.Grid;
+using Cloud9.Infrastructure.Evidence;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
@@ -51,6 +54,8 @@ builder.Services.AddSingleton<GridRoundExtractor>();
 builder.Services.AddSingleton<GridAbilitySupplementImporter>();
 builder.Services.AddSingleton<GridMatchQueries>();
 builder.Services.AddSingleton<GridReplayReader>();
+builder.Services.AddSingleton<PatternEvidenceService>();
+builder.Services.AddOperatorAnalytics();
 
 var app = builder.Build();
 
@@ -89,6 +94,8 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapValorantEndpoints();
+app.MapPatternEvidenceEndpoints();
+app.MapOperatorEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
