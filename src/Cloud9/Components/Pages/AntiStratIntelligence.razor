@@ -43,6 +43,12 @@
 
         <div class="scouting-filter-row" aria-label="Scouting scope and filters">
             <div class="scouting-filter-controls">
+                <label>Perspective
+                    <select class="scouting-filter-btn" @bind="_self">
+                        <option value="false">Opponent</option>
+                        <option value="true">Self</option>
+                    </select>
+                </label>
                 <div class="scouting-priority-group" role="group" aria-label="Filter findings by priority">
                     <button type="button" class="scouting-filter-btn"
                             aria-pressed="@Pressed(_priorityFilter is null)"
@@ -76,7 +82,7 @@
             </div>
 
             <p class="scouting-note">
-                All matches and events are synthetic demo data. Coverage counts reviewed opponent-defense rounds.
+                All matches and events are synthetic demo data. Coverage counts reviewed defensive rounds.
             </p>
         </div>
     </header>
@@ -195,7 +201,8 @@
     private bool _showCallouts = true;
     private string? _selectedMapEventId = DefaultMapEventId;
 
-    private static OpponentScoutingReport Report => MockOpponentScoutingReport.Report;
+    private bool _self;
+    private OpponentScoutingReport Report => DemoScouting.Get(_self);
 
     private IReadOnlyList<ScoutingFinding> FilteredFindings => _priorityFilter is { } priority
         ? Report.Findings.Where(finding => finding.Priority == priority).ToList()
