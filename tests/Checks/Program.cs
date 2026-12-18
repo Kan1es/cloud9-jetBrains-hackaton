@@ -42,3 +42,14 @@ Check(clock.Time == 1000, "previous event");
 clock.Advance(5000);
 clock.Next();
 Check(clock.Time == 3000, "stop at end");
+
+var query = new RoundFeature("A", 20000, [new("p", "a-main", 10000)]);
+var candidates = new Dictionary<string, RoundFeature>
+{
+    ["query"] = query, ["b"] = query, ["a"] = query, ["missing"] = new(null, null, []),
+    ["partial"] = new("A", null, []), ["near"] = query with { AttackPlantMs = 25000 }
+};
+var ranked = RoundSimilarity.Search("query", query, candidates).ToArray();
+Check(ranked.Select(r => r.Id).SequenceEqual(["a", "b", "near", "partial"]), "normalized ranking and ties");
+Check(ranked[0].Score == 1 && ranked[^1].ComparedFeatures == 1, "coverage");
+Check(!RoundSimilarity.Search("missing", candidates["missing"], candidates).Any(), "unavailable query");
