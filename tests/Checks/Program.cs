@@ -1,4 +1,5 @@
 using Cloud9.Analytics.AntiStrat;
+using Cloud9.Analytics.Classification;
 
 static void Check(bool success, string scenario)
 {
@@ -19,3 +20,12 @@ foreach (var threat in Enum.GetValues<Threat>())
     Check(CounterRules.Suggest(threat, baseline with { Eligible = 2 }, ["r"]) is null, "small sample");
     Check(CounterRules.Suggest(threat, baseline with { Eligible = 6 }, ["r"]) is null, "rare pattern");
 }
+
+Check(StrategyRules.Classify(new("A", 25000, [])) == Pattern.FastA, "Fast A boundary");
+Check(StrategyRules.Classify(new("B", 19000, [])) == Pattern.FastB, "Fast B");
+Check(StrategyRules.Classify(new("A", 55000, [])) == Pattern.LateExecute, "Late boundary");
+Check(StrategyRules.Classify(new(null, null, [])) == Pattern.Unknown, "No plant");
+Check(StrategyRules.Classify(new("B", 30000, [new("p","b-main",21000), new("q","b-market",25000)]))
+    == Pattern.Split, "Two lanes");
+Check(StrategyRules.Classify(new("B", 30000, [new("p","b-main",21000), new("p","b-market",25000)]))
+    == Pattern.Unknown, "One player cannot split");

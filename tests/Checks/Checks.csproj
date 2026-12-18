@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Cloud9/Analytics/AntiStrat/**/*.cs" />
+    <Compile Include="../../src/Cloud9/Analytics/Classification/**/*.cs" />
   </ItemGroup>
 </Project>
