@@ -56,7 +56,8 @@
 
                 <div class="tactical-map-viewport" data-map-viewport tabindex="0" role="region"
                      aria-label="Map view. Use plus and minus to zoom, arrow keys to pan, and zero to reset.">
-                    <div class="tactical-map-scene" data-map-scene data-has-selection="@Pressed(HasSelection)" style="@SceneStyle">
+                    <div class="tactical-map-scene" data-map-scene data-has-selection="@Pressed(HasSelection)"
+                         data-smooth-motion="@Pressed(SmoothMotion)" data-show-labels="@Pressed(ShowAllPinLabels)" style="@SceneStyle">
                         <div class="tactical-map-artwork" aria-hidden="true">
                             @if (MapArtwork is null)
                             {
@@ -318,6 +319,10 @@
 
     [Parameter] public string? InitialSelectedEventId { get; set; }
 
+    [Parameter] public bool SmoothMotion { get; set; }
+
+    [Parameter] public bool ShowAllPinLabels { get; set; }
+
     [Parameter] public EventCallback<string?> SelectedEventIdChanged { get; set; }
 
     private readonly HashSet<string> _hiddenLayers = new(StringComparer.Ordinal);
@@ -494,14 +499,17 @@
     {
         ({ Length: > 0 } agent, { Length: > 0 } ability, _) => $"{agent} · {ability}",
         ({ Length: > 0 } agent, _, TacticalMapMarkerKind.Rotation) => $"{agent} · Rotation",
+        ({ Length: > 0 } agent, _, TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB) => $"{item.Title} ({agent})",
         ({ Length: > 0 } agent, _, _) => $"{agent} · {item.Title}",
         _ => item.Title
     };
 
-    private static RenderFragment EventIcon(TacticalMapEvent item) =>
-        item.Kind is TacticalMapMarkerKind.AbilityCast or TacticalMapMarkerKind.AbilityPlacement
-            ? @<AbilityIcon Ability="@item.Ability" />
-            : RenderMarkerIcon(item.Kind);
+    private static RenderFragment EventIcon(TacticalMapEvent item) => item switch
+    {
+        { BadgeText: { Length: > 0 } badge } => @<span class="tactical-map-badge-text">@badge</span>,
+        { Kind: TacticalMapMarkerKind.AbilityCast or TacticalMapMarkerKind.AbilityPlacement } => @<AbilityIcon Ability="@item.Ability" />,
+        _ => RenderMarkerIcon(item.Kind)
+    };
 
     private static RenderFragment RenderMarkerIcon(TacticalMapMarkerKind kind) => kind switch
     {
@@ -525,6 +533,13 @@
         TacticalMapMarkerKind.Rotation => @<svg viewBox="0 0 16 16" fill="none">
             <path d="M3.5 8 H11.5 M8.5 4.8 L12 8 L8.5 11.2"
                   stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>,
+        TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB => @<svg viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="5.5" r="2.5" fill="currentColor" />
+            <path d="M3.5 13 C3.5 10.5 5.5 9 8 9 C10.5 9 12.5 10.5 12.5 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>,
+        TacticalMapMarkerKind.Spike => @<svg viewBox="0 0 16 16" fill="none">
+            <path d="M8 2 L13 8 L8 14 L3 8 Z" fill="currentColor" />
         </svg>,
         _ => @<svg viewBox="0 0 16 16" fill="none">
             <circle cx="8" cy="8" r="3" fill="currentColor" />

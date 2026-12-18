@@ -1,83 +1,173 @@
 @page "/tactical-replay"
+@using System.Globalization
+@using Cloud9.Analytics.Utility.Queries
 @using Cloud9.Components.Maps
 @using Cloud9.Contracts.Replay
+@using Cloud9.Grid
+@using Cloud9.Ingestion.Abilities
 @using Cloud9.Web.Components.DataDisplay.EventFeed
 @using Cloud9.Web.Components.ReplayControls
 @using Cloud9.Web.Services.ApiClients
 @inject ReplayApiClient Replay
+@inject GridMatchQueries Queries
+@inject GridReplayReader ReplayReader
+@inject UtilityQueryService UtilityQueries
 @implements IDisposable
 
 @if (DemoSeries is not null) { <DemoReplay /> } else {
 <PageTitle>2D Tactical Replay | STRAT//IQ</PageTitle>
 
 <section class="replay-page">
-    <h1>2D Tactical Replay</h1>
-    <form class="replay-controls strat-glass" @onsubmit="LoadRoundsAsync" @onsubmit:preventDefault>
-        <label>Series ID <input @bind="_series" inputmode="numeric" required /></label>
-        <label>Game ID <input @bind="_game" required /></label>
-        <button type="submit" disabled="@_busy">Find rounds</button>
-    </form>
-    @if (_rounds.Count > 0)
-    {
-        <label class="round-selector">Round
-            <select value="@_roundIndex" @onchange="ChangeRoundAsync" disabled="@_busy">
-                @for (var index = 0; index < _rounds.Count; index++)
-                {
-                    var round = _rounds[index];
-                    <option value="@index">Session @round.Key.Session · Round @(round.RoundNumber?.ToString() ?? round.Key.RoundId)</option>
-                }
-            </select>
-        </label>
-    }
-    @if (_busy) { <p role="status">Loading replay…</p> }
-    @if (_notice is not null) { <p role="status">@_notice</p> }
-    @if (_error is not null) { <p role="alert">@_error</p> }
+    <header class="replay-hero strat-glass">
+        <div>
+            <p class="replay-eyebrow strat-number">STRAT//IQ · GRID 2D REPLAY</p>
+            <h1>2D Tactical Replay</h1>
+            <p class="replay-subtitle">
+                Live player movement, agent identities, ability casts, smokes/traps, Spike plants, and round timeline from real GRID feeds.
+            </p>
+        </div>
+
+        <div class="replay-selectors">
+            <label>Match
+                <select value="@_series" @onchange="ChangeSeriesAsync" disabled="@(_busy || _localSeries.Count == 0)">
+                    @foreach (var s in _localSeries)
+                    {
+                        <option value="@s.SeriesId">
+                            @(s.Team1.Name ?? "Team 1") vs @(s.Team2.Name ?? "Team 2") (@s.SeriesId)
+                        </option>
+                    }
+                </select>
+            </label>
+
+            <label>Map
+                <select value="@_game" @onchange="ChangeGameAsync" disabled="@(_busy || _games.Count == 0)">
+                    @foreach (var g in _games)
+                    {
+                        <option value="@g.GameId">
+                            @FormatMap(g.Map) (@(g.Team1.Score?.ToString(CultureInfo.InvariantCulture) ?? "–"):@(g.Team2.Score?.ToString(CultureInfo.InvariantCulture) ?? "–"))
+                        </option>
+                    }
+                </select>
+            </label>
+
+            <label>Round
+                <select value="@_roundIndex" @onchange="ChangeRoundAsync" disabled="@(_busy || _rounds.Count == 0)">
+                    @for (var index = 0; index < _rounds.Count; index++)
+                    {
+                        var round = _rounds[index];
+                        var winner = ResolveTeamName(round.WinnerTeamId);
+                        <option value="@index">
+                            Round @(round.RoundNumber?.ToString(CultureInfo.InvariantCulture) ?? round.Key.RoundId)@(winner is not null ? $" · {winner} win" : "")
+                        </option>
+                    }
+                </select>
+            </label>
+        </div>
+    </header>
+
+    @if (_busy) { <p class="replay-status strat-glass" role="status">Loading GRID round replay…</p> }
+    @if (_notice is not null) { <p class="replay-status strat-glass" role="status">@_notice</p> }
+    @if (_error is not null) { <p class="replay-error strat-glass" role="alert">@_error</p> }
 
     @if (_playback is { } playback && !_busy)
     {
         <div class="replay-controls strat-glass" role="group" aria-label="Playback controls">
-            <button type="button" @onclick="ToggleAsync" disabled="@(playback.Duration == 0)">@(_playing ? "Pause" : "Play")</button>
-            <button type="button" @onclick="() => Step(false)">Previous event</button>
+            <button type="button" class="replay-play-btn" @onclick="ToggleAsync" disabled="@(playback.Duration == 0)">
+                @(_playing ? "Pause" : "Play")
+            </button>
+            <button type="button" @onclick="() => Step(false)">Prev event</button>
             <button type="button" @onclick="() => Step(true)">Next event</button>
-            <label>Playback speed
+
+            <label>Speed
                 <select @bind="playback.Speed">
-                    <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
+                    <option value="0.5">0.5×</option>
+                    <option value="1">1×</option>
+                    <option value="2">2×</option>
+                    <option value="4">4×</option>
                 </select>
             </label>
-            <label class="scrubber">Round time · @FormatTime(playback.Time) / @FormatTime(playback.Duration)
+
+            <label class="scrubber">
+                <span>
+                    Round time · <strong class="strat-number">@FormatTime(playback.Time)</strong> / <span class="strat-number">@FormatTime(playback.Duration)</span>
+                </span>
                 <input type="range" min="0" max="@playback.Duration" value="@playback.Time" @oninput="SeekInput" />
             </label>
+
+            <div class="replay-status-badges">
+                <span class="replay-pill" data-phase="@_currentPhase">@FormatPhase(_currentPhase)</span>
+                @if (_currentSpike != ReplaySpike.NotPlanted)
+                {
+                    <span class="replay-pill replay-pill-spike">Spike: @_currentSpike</span>
+                }
+                <span class="replay-pill strat-number">Active utility: @_activeAbilityCount</span>
+            </div>
         </div>
-        @if (ValorantMapCatalog.TryGet(_mapId, out var map))
-        {
-            <TacticalMap Title="Player positions" MapLabel="@map!.DisplayName" AspectRatio="@map.AspectRatio" Layers="_layers">
-                <MapArtwork><ValorantMapArtwork Map="map" ShowCallouts="true" /></MapArtwork>
-            </TacticalMap>
-        }
-        else
-        {
-            <p>Map artwork is unavailable for @(_mapId ?? "this map"). Player states and events are shown below.</p>
-        }
-        <section class="replay-roster strat-glass" aria-label="Players">
-            @foreach (var team in _players.GroupBy(player => player.TeamId))
-            {
-                <div>
-                    <h2>Team @(team.Key ?? "unknown")</h2>
-                    <ul>
-                        @foreach (var player in team)
+
+        <div class="replay-workspace">
+            <div class="replay-map-pane">
+                @if (ValorantMapCatalog.TryGet(_mapId, out var map))
+                {
+                    <TacticalMap @key="@($"{_series}-{_game}")"
+                                 Title="@($"{map!.DisplayName} · Round {CurrentRoundLabel}")"
+                                 MapLabel="@($"{CurrentSeriesTitle} · {FormatTime(playback.Time)} · {_players.Count(p => p.Player.Alive == true)} alive")"
+                                 AspectRatio="@map.AspectRatio"
+                                 Layers="_layers"
+                                 SmoothMotion="true"
+                                 ShowAllPinLabels="true">
+                        <MapArtwork><ValorantMapArtwork Map="map" ShowCallouts="true" /></MapArtwork>
+                    </TacticalMap>
+                }
+                else
+                {
+                    <p class="replay-status strat-glass">Map artwork is unavailable for @(_mapId ?? "this map"). Player states and events are shown on the right.</p>
+                }
+            </div>
+
+            <aside class="replay-side-pane">
+                <section class="replay-roster strat-glass" aria-label="Live player status">
+                    <h2>Live 5v5 Roster</h2>
+                    <div class="replay-teams">
+                        @foreach (var team in _players.GroupBy(p => p.Player.TeamId).OrderBy(g => g.Key, StringComparer.Ordinal))
                         {
-                            <li>@(player.Agent ?? player.Id) · @(player.Alive is false ? "Eliminated" :
-                                player.Health is { } health ? $"{health:0} HP" : "HP unknown")</li>
+                            var teamLabel = ResolveTeamName(team.Key) ?? $"Team {team.Key ?? "?"}";
+                            <div class="replay-team-col">
+                                <h3>@teamLabel</h3>
+                                <ul>
+                                    @foreach (var sampled in team)
+                                    {
+                                        var player = sampled.Player;
+                                        var name = ResolvePlayerName(player.Id);
+                                        var alive = player.Alive != false;
+                                        <li data-alive="@(alive ? "true" : "false")">
+                                            <div class="replay-player-row">
+                                                <span class="replay-player-name">@name</span>
+                                                <span class="replay-player-agent">@(player.Agent ?? "Agent")</span>
+                                                <span class="replay-player-hp strat-number">
+                                                    @(alive ? (player.Health is { } hp ? $"{hp:0} HP" : "Alive") : "Eliminated")
+                                                </span>
+                                            </div>
+                                            @if (alive && player.Health is { } hpBar)
+                                            {
+                                                <div class="replay-hp-track" aria-hidden="true">
+                                                    <div class="replay-hp-fill" style="@FormattableString.Invariant($"width: {Math.Clamp(hpBar, 0, 100):0}%")"></div>
+                                                </div>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            </div>
                         }
-                    </ul>
-                </div>
-            }
-        </section>
-        <ReplayEventFeed Events="_events" OnSeek="Seek" />
+                    </div>
+                </section>
+
+                <ReplayEventFeed Events="_events" OnSeek="Seek" />
+            </aside>
+        </div>
     }
 </section>
-
 }
+
 @code {
     [SupplyParameterFromQuery(Name = "series")] public string? DemoSeries { get; set; }
     [SupplyParameterFromQuery(Name = "seriesId")] public string? SeriesId { get; set; }
@@ -89,31 +179,131 @@
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _request;
     private CancellationTokenSource? _timer;
+
+    private IReadOnlyList<GridLocalSeries> _localSeries = [];
+    private IReadOnlyList<GridMatchGame> _games = [];
+    private Dictionary<string, string> _playerNames = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _teamNames = new(StringComparer.Ordinal);
+    private List<ActiveCastItem> _roundCasts = [];
+    private List<KillMarkerItem> _roundKills = [];
+    private SpikePlantItem? _spikePlant;
+
     private string _series = "";
     private string _game = "";
+    private string? _lastLoadedParams;
     private bool _busy;
     private bool _playing;
     private string? _error;
     private string? _notice;
     private string? _mapId;
     private int _roundIndex;
+    private int _activeAbilityCount;
+    private ReplayPhase _currentPhase = ReplayPhase.FreezeTime;
+    private ReplaySpike _currentSpike = ReplaySpike.NotPlanted;
+
     private IReadOnlyList<ReplayRoundSummary> _rounds = [];
     private IReadOnlyList<ReplayKeyframe> _frames = [];
-    private IReadOnlyList<ReplayPlayer> _players = [];
+    private IReadOnlyList<SampledReplayPlayer> _players = [];
     private IReadOnlyList<TacticalMapLayer> _layers = [];
     private IReadOnlyList<ReplayFeedEvent> _events = [];
     private IReadOnlyList<ReplayTimelineEvent> _timeline = [];
     private ReplayPlayback? _playback;
 
-    protected override Task OnParametersSetAsync()
+    private string CurrentRoundLabel =>
+        _roundIndex >= 0 && _roundIndex < _rounds.Count
+            ? _rounds[_roundIndex].RoundNumber?.ToString(CultureInfo.InvariantCulture) ?? _rounds[_roundIndex].Key.RoundId
+            : "—";
+
+    private string CurrentSeriesTitle
     {
-        if (SeriesId is null || GameId is null) return Task.CompletedTask;
-        _series = SeriesId;
-        _game = GameId;
-        return LoadAsync(RoundId, Session, EventId);
+        get
+        {
+            var s = _localSeries.FirstOrDefault(item => item.SeriesId == _series);
+            return s is null ? $"Series {_series}" : $"{s.Team1.Name ?? "Team 1"} vs {s.Team2.Name ?? "Team 2"}";
+        }
     }
 
-    private Task LoadRoundsAsync() => LoadAsync(null, null, null);
+    protected override async Task OnParametersSetAsync()
+    {
+        if (DemoSeries is not null) return;
+
+        if (_localSeries.Count == 0)
+        {
+            try
+            {
+                _localSeries = Queries.ListLocalSeries(ReplayReader, _lifetime.Token);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DuckDB.NET.Data.DuckDBException)
+            {
+                _localSeries = [];
+            }
+        }
+
+        var targetSeries = !string.IsNullOrWhiteSpace(SeriesId)
+            ? SeriesId.Trim()
+            : _localSeries.FirstOrDefault()?.SeriesId ?? "";
+
+        if (string.IsNullOrWhiteSpace(targetSeries))
+        {
+            _notice = "No local GRID series feeds were found under Grid:DataPath.";
+            return;
+        }
+
+        var paramSignature = $"{targetSeries}|{GameId}|{Session}|{RoundId}|{EventId}";
+        if (_lastLoadedParams == paramSignature)
+        {
+            return;
+        }
+        _lastLoadedParams = paramSignature;
+
+        SelectSeries(targetSeries, GameId);
+        if (!string.IsNullOrWhiteSpace(_series) && !string.IsNullOrWhiteSpace(_game))
+        {
+            await LoadAsync(RoundId, Session, EventId);
+        }
+    }
+
+    private void SelectSeries(string seriesId, string? preferredGameId)
+    {
+        _series = seriesId;
+        var match = _localSeries.FirstOrDefault(s => s.SeriesId == seriesId);
+        _games = match?.Games.Where(g => g.SessionValid != false).ToArray() ?? [];
+        if (_games.Count == 0 && match is not null)
+        {
+            _games = match.Games;
+        }
+
+        if (match is not null)
+        {
+            if (match.Team1.Id is not null && match.Team1.Name is not null) _teamNames[match.Team1.Id] = match.Team1.Name;
+            if (match.Team2.Id is not null && match.Team2.Name is not null) _teamNames[match.Team2.Id] = match.Team2.Name;
+        }
+
+        var selectedGame = (!string.IsNullOrWhiteSpace(preferredGameId)
+            ? _games.FirstOrDefault(g => g.GameId == preferredGameId)
+            : null) ?? _games.FirstOrDefault();
+
+        _game = selectedGame?.GameId ?? "";
+    }
+
+    private async Task ChangeSeriesAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _series) return;
+        SelectSeries(next, null);
+        if (!string.IsNullOrWhiteSpace(_game))
+        {
+            await LoadAsync(null, null, null);
+        }
+    }
+
+    private async Task ChangeGameAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _game) return;
+        _game = next;
+        await LoadAsync(null, null, null);
+    }
 
     private Task ChangeRoundAsync(ChangeEventArgs args) =>
         int.TryParse(args.Value?.ToString(), out var index) && index >= 0 && index < _rounds.Count
@@ -139,26 +329,34 @@
             _rounds = rounds;
             if (rounds.Count == 0)
             {
-                _notice = "No completed rounds were found for this match and game.";
+                _notice = "No completed rounds were found for this match and map.";
                 return;
             }
             _roundIndex = roundId is null ? 0 : Array.FindIndex(rounds.ToArray(), item =>
-                item.Key.RoundId == roundId && item.Key.Session == session);
+                item.Key.RoundId == roundId && (session is null || item.Key.Session == session));
             if (_roundIndex < 0)
             {
                 _roundIndex = 0;
-                _error = "The linked round was not found. Choose another round.";
-                return;
+                _notice = "The linked round was not found. Showing Round 1.";
             }
+
             var round = rounds[_roundIndex];
+            LoadRosterMetadata(token);
+
             var frames = await Replay.GetKeyframesAsync(round.Key, token);
             var timeline = await Replay.GetTimelineAsync(round.Key, token);
             token.ThrowIfCancellationRequested();
+
             _frames = frames.Items;
             _timeline = timeline.Items;
             _mapId = frames.Map;
+
+            LoadRoundCasts(round, token);
+            BuildRoundDerivedMarkers(round);
+
             _events = timeline.Items.Select(ToFeed).OfType<ReplayFeedEvent>().ToArray();
             _playback = new(round.DurationMs);
+
             var target = timeline.Items.FirstOrDefault(entry => entry.Source.Id == eventId);
             if (eventId is not null && target is null)
             {
@@ -167,7 +365,15 @@
                 if (position is null) _notice = "The linked event is unavailable. Showing the start of its round.";
                 else Seek((long)(position.Value - round.StartsAt).TotalMilliseconds);
             }
-            else Seek(target?.TimeMs ?? 0);
+            else if (target is not null)
+            {
+                Seek(target.TimeMs);
+            }
+            else
+            {
+                // Start slightly at live start (or 0) so players and buy-end positions are immediately clear
+                Seek(0);
+            }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception exception) when (exception is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
@@ -181,13 +387,126 @@
         }
     }
 
-    private static ReplayFeedEvent? ToFeed(ReplayTimelineEvent entry)
+    private void LoadRosterMetadata(CancellationToken token)
+    {
+        try
+        {
+            var roster = Queries.ListRoster(_series, _game, token);
+            foreach (var entry in roster)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.PlayerName))
+                    _playerNames[entry.PlayerId] = entry.PlayerName;
+                if (!string.IsNullOrWhiteSpace(entry.TeamId) && !string.IsNullOrWhiteSpace(entry.TeamName))
+                    _teamNames[entry.TeamId] = entry.TeamName;
+            }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DuckDB.NET.Data.DuckDBException)
+        {
+        }
+    }
+
+    private void LoadRoundCasts(ReplayRoundSummary round, CancellationToken token)
+    {
+        _roundCasts = [];
+        try
+        {
+            var casts = UtilityQueries.ListCasts(new UtilityFilter
+            {
+                SeriesId = round.Key.SeriesId,
+                Session = round.Key.Session,
+                GameId = round.Key.GameId,
+                RoundId = round.Key.RoundId,
+                HasPosition = true
+            }, 500, 0, requireRound: false, token);
+
+            if (!ValorantMapCatalog.TryGet(_mapId, out var map) || map is null) return;
+
+            foreach (var cast in casts.Items)
+            {
+                if (cast.Position is not { } pos) continue;
+                var world = new ValorantWorldPosition(pos.X, pos.Y, pos.Z);
+                if (!map.TryWorldToNormalized(world, cast.IsEstimatedPosition, out var norm) || norm is null) continue;
+
+                var replayMs = (long)(cast.OccurredAt - round.StartsAt).TotalMilliseconds;
+                var heading = cast.View is { } view ? map.ProjectHeading(world, view.X, view.Y) : null;
+                var (durationMs, radius) = ClassifyAbilityEffect(cast.AbilityId, cast.Slot);
+                _roundCasts.Add(new ActiveCastItem(cast, replayMs, replayMs + durationMs, norm, world, heading, radius));
+            }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DuckDB.NET.Data.DuckDBException)
+        {
+        }
+    }
+
+    private void BuildRoundDerivedMarkers(ReplayRoundSummary round)
+    {
+        _roundKills = [];
+        _spikePlant = null;
+        if (!ValorantMapCatalog.TryGet(_mapId, out var map) || map is null) return;
+
+        foreach (var ev in _timeline)
+        {
+            if (ev.Type is "player-killed-player" or "player-teamkilled-player" && ev.TargetId is not null)
+            {
+                var sampled = ReplayFrameSampler.AtSmooth(_frames, Math.Max(0, ev.TimeMs - 1));
+                var victim = sampled.FirstOrDefault(p => p.Player.Id == ev.TargetId)?.Player;
+                if (victim?.Position is { } vpos && map.TryWorldToNormalized(vpos.X, vpos.Y, false, out var norm) && norm is not null)
+                {
+                    _roundKills.Add(new(ev.Source.Id, ev.TimeMs, ResolvePlayerName(ev.ActorId), ResolvePlayerName(ev.TargetId),
+                        norm, new(vpos.X, vpos.Y)));
+                }
+            }
+            else if (_spikePlant is null && ev.Type is "player-completed-plantBomb" or "team-completed-plantBomb")
+            {
+                var actorId = ev.ActorId;
+                var sampled = ReplayFrameSampler.AtSmooth(_frames, ev.TimeMs);
+                var planter = actorId is not null ? sampled.FirstOrDefault(p => p.Player.Id == actorId)?.Player : null;
+                if (planter?.Position is { } ppos && map.TryWorldToNormalized(ppos.X, ppos.Y, true, out var norm) && norm is not null)
+                {
+                    _spikePlant = new(ev.TimeMs, ResolvePlayerName(actorId), norm, new(ppos.X, ppos.Y));
+                }
+            }
+        }
+    }
+
+    private static (long DurationMs, double AreaRadius) ClassifyAbilityEffect(string? abilityId, string? slot)
+    {
+        var id = abilityId?.ToLowerInvariant() ?? "";
+        if (id.Contains("smoke", StringComparison.Ordinal) || id.Contains("cloudburst", StringComparison.Ordinal)
+            || id.Contains("dark-cover", StringComparison.Ordinal) || id.Contains("nebula", StringComparison.Ordinal)
+            || id.Contains("toxic-screen", StringComparison.Ordinal) || id.Contains("poison-cloud", StringComparison.Ordinal)
+            || id.Contains("barrier", StringComparison.Ordinal) || id.Contains("cage", StringComparison.Ordinal)
+            || id.Contains("cove", StringComparison.Ordinal) || id.Contains("high-tide", StringComparison.Ordinal)
+            || id.Contains("lockdown", StringComparison.Ordinal) || id.Contains("cosmic-divide", StringComparison.Ordinal))
+        {
+            return (15_000, 0.048);
+        }
+
+        if (id.Contains("nanoswarm", StringComparison.Ordinal) || id.Contains("trap", StringComparison.Ordinal)
+            || id.Contains("alarmbot", StringComparison.Ordinal) || id.Contains("turret", StringComparison.Ordinal)
+            || id.Contains("trademark", StringComparison.Ordinal) || id.Contains("snake-bite", StringComparison.Ordinal)
+            || id.Contains("incendiary", StringComparison.Ordinal) || id.Contains("hot-hands", StringComparison.Ordinal)
+            || id.Contains("mosh", StringComparison.Ordinal) || id.Contains("paint-shells", StringComparison.Ordinal)
+            || id.Contains("aftershock", StringComparison.Ordinal) || id.Contains("arc-rose", StringComparison.Ordinal))
+        {
+            return (13_000, 0.036);
+        }
+
+        if (slot == "ULTIMATE") return (12_000, 0.044);
+        return (6_500, 0.028);
+    }
+
+    private ReplayFeedEvent? ToFeed(ReplayTimelineEvent entry)
     {
         var kind = entry.Type.Contains("killed", StringComparison.Ordinal) ? ReplayFeedEventKind.Kill
             : entry.Type == "player-used-ability" ? ReplayFeedEventKind.Ability
             : entry.Type.EndsWith("Bomb", StringComparison.Ordinal) ? ReplayFeedEventKind.Spike : (ReplayFeedEventKind?)null;
-        return kind is { } value ? new(value, $"{entry.Type} · {entry.ActorId} → {entry.TargetId}", entry.TimeMs,
-            entry.Source.Cursor.SequenceNumber, entry.Source.Cursor.EventIndex) : null;
+        if (kind is not { } value) return null;
+
+        var actor = ResolvePlayerName(entry.ActorId);
+        var target = entry.TargetId is not null ? ResolvePlayerName(entry.TargetId) : null;
+        var label = target is not null ? $"{entry.Type} · {actor} → {target}" : $"{entry.Type} · {actor}";
+        return new(value, label, entry.TimeMs, entry.Source.Cursor.SequenceNumber, entry.Source.Cursor.EventIndex);
     }
 
     private void SeekInput(ChangeEventArgs args)
@@ -210,25 +529,131 @@
     private void UpdateFrame()
     {
         if (_playback is not { } playback) return;
-        _players = ReplayFrameSampler.At(_frames, playback.Time);
-        _layers = ValorantMapCatalog.TryGet(_mapId, out var map)
-            ? _players.Where(player => player.Position is not null).GroupBy(player => player.TeamId)
-                .Select(group => new TacticalMapLayer(group.Key ?? "unknown", $"Team {group.Key ?? "unknown"}",
-                    group.Select(player =>
-                    {
-                        var position = player.Position!;
-                        var world = new ValorantWorldPosition(position.X, position.Y);
-                        return new TacticalMapEvent(player.Id, player.Agent ?? player.Id, $"Team {player.TeamId}",
-                            player.Health is { } health ? $"{health:0} HP" : "HP unknown", map!.WorldToNormalized(world), WorldPosition: world);
-                    }).ToArray())).ToArray()
-            : [];
+        _players = ReplayFrameSampler.AtSmooth(_frames, playback.Time);
+
+        var currentFrame = _frames.LastOrDefault(f => f.TimeMs <= playback.Time);
+        if (currentFrame is not null)
+        {
+            _currentPhase = currentFrame.Phase;
+            _currentSpike = currentFrame.Spike;
+        }
+
+        if (!ValorantMapCatalog.TryGet(_mapId, out var map) || map is null)
+        {
+            _layers = [];
+            return;
+        }
+
+        var teamGroups = _players.GroupBy(p => p.Player.TeamId).OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
+        var layers = new List<TacticalMapLayer>();
+
+        for (var i = 0; i < teamGroups.Length; i++)
+        {
+            var group = teamGroups[i];
+            var layerId = i == 0 ? "team-a" : "team-b";
+            var markerKind = i == 0 ? TacticalMapMarkerKind.PlayerTeamA : TacticalMapMarkerKind.PlayerTeamB;
+            var teamName = ResolveTeamName(group.Key) ?? $"Team {group.Key ?? "?"}";
+
+            var events = group.Select(sampled =>
+            {
+                var p = sampled.Player;
+                var name = ResolvePlayerName(p.Id);
+                TacticalMapPosition? normPos = null;
+                ValorantWorldPosition? worldPos = null;
+                if (p.Position is { } pos)
+                {
+                    worldPos = new ValorantWorldPosition(pos.X, pos.Y);
+                    map.TryWorldToNormalized(pos.X, pos.Y, sampled.IsInterpolated || sampled.IsHeldPosition, out normPos);
+                }
+
+                var badge = name.Length >= 2 ? name[..2].ToUpperInvariant() : name.ToUpperInvariant();
+                var hpText = p.Alive == false ? "Eliminated" : p.Health is { } hp ? $"{hp:0} HP" : "Alive";
+                var stateNote = sampled.IsHeldPosition ? "Holding position (last sampled coordinate)"
+                    : sampled.IsInterpolated ? "Interpolated movement" : "Live coordinate";
+                return new TacticalMapEvent(
+                    $"player-{p.Id}",
+                    name,
+                    $"{p.Agent ?? "Agent"} · {hpText}",
+                    $"{teamName} · {stateNote}",
+                    normPos,
+                    markerKind,
+                    p.Agent,
+                    hpText,
+                    worldPos,
+                    BadgeText: badge);
+            }).ToArray();
+
+            layers.Add(new TacticalMapLayer(layerId, teamName, events, markerKind));
+        }
+
+        var activeCasts = _roundCasts
+            .Where(c => playback.Time >= c.StartMs && playback.Time <= c.EndMs)
+            .Select(c =>
+            {
+                var cast = c.Cast;
+                var caster = cast.PlayerName ?? ResolvePlayerName(cast.PlayerId);
+                var ability = cast.AbilityName ?? cast.AbilityId ?? "Ability";
+                return new TacticalMapEvent(
+                    $"cast-{cast.Id}",
+                    $"{caster} · {ability}",
+                    $"{FormatTime(c.StartMs)} · {cast.Quality}",
+                    $"Ability cast by {caster} ({cast.Agent ?? "Agent"}). Position source: {cast.PositionSource}.",
+                    c.Position,
+                    TacticalMapMarkerKind.AbilityCast,
+                    cast.Agent,
+                    ability,
+                    c.World,
+                    AreaRadius: c.Radius,
+                    CastHeadingDegrees: c.Heading);
+            }).ToArray();
+        _activeAbilityCount = activeCasts.Length;
+        layers.Add(new TacticalMapLayer("replay-abilities", "Active utility", activeCasts, TacticalMapMarkerKind.AbilityCast));
+
+        var recentKills = _roundKills
+            .Where(k => playback.Time >= k.TimeMs && playback.Time <= k.TimeMs + 5000)
+            .Select(k => new TacticalMapEvent(
+                $"kill-{k.Id}",
+                $"{k.Killer} → {k.Victim}",
+                $"Elimination · {FormatTime(k.TimeMs)}",
+                $"Victim last known position at {FormatTime(k.TimeMs)}.",
+                k.Position,
+                TacticalMapMarkerKind.OpeningDuel,
+                WorldPosition: k.World))
+            .ToArray();
+        if (recentKills.Length > 0)
+        {
+            layers.Add(new TacticalMapLayer("replay-kills", "Eliminations", recentKills, TacticalMapMarkerKind.OpeningDuel));
+        }
+
+        if (_spikePlant is { } spike && playback.Time >= spike.TimeMs)
+        {
+            layers.Add(new TacticalMapLayer("replay-spike", "Spike",
+            [
+                new TacticalMapEvent(
+                    "spike-plant",
+                    "Spike planted",
+                    $"Planted by {spike.Planter} · {FormatTime(spike.TimeMs)}",
+                    "Estimated plant coordinate from planter position at completion.",
+                    spike.Position,
+                    TacticalMapMarkerKind.Spike,
+                    WorldPosition: spike.World)
+            ], TacticalMapMarkerKind.Spike));
+        }
+
+        _layers = layers;
     }
+
+    private string ResolvePlayerName(string? playerId) =>
+        playerId is not null && _playerNames.TryGetValue(playerId, out var name) ? name : playerId ?? "Unknown";
+
+    private string? ResolveTeamName(string? teamId) =>
+        teamId is not null && _teamNames.TryGetValue(teamId, out var name) ? name : teamId;
 
     private async Task ToggleAsync()
     {
         if (_playing) { Pause(); return; }
         if (_playback is not { } playback) return;
-        if (playback.Time == playback.Duration) Seek(0);
+        if (playback.Time >= playback.Duration) Seek(0);
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _timer = timer;
         _playing = true;
@@ -257,7 +682,21 @@
         _playing = false;
     }
 
-    private static string FormatTime(long value) => TimeSpan.FromMilliseconds(value).ToString(@"m\:ss\.f");
+    private static string FormatMap(string? map) => string.IsNullOrWhiteSpace(map)
+        ? "Unknown"
+        : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(map.Trim().ToLowerInvariant());
+
+    private static string FormatPhase(ReplayPhase phase) => phase switch
+    {
+        ReplayPhase.FreezeTime => "Buy phase",
+        ReplayPhase.Live => "Live round",
+        ReplayPhase.PostRound => "Post-round",
+        ReplayPhase.Finished => "Round ended",
+        _ => phase.ToString()
+    };
+
+    private static string FormatTime(long value) =>
+        TimeSpan.FromMilliseconds(Math.Max(0, value)).ToString(@"m\:ss\.f", CultureInfo.InvariantCulture);
 
     public void Dispose()
     {
@@ -265,4 +704,27 @@
         _lifetime.Cancel();
         _lifetime.Dispose();
     }
+
+    private sealed record ActiveCastItem(
+        UtilityCast Cast,
+        long StartMs,
+        long EndMs,
+        TacticalMapPosition Position,
+        ValorantWorldPosition World,
+        double? Heading,
+        double Radius);
+
+    private sealed record KillMarkerItem(
+        string Id,
+        long TimeMs,
+        string Killer,
+        string Victim,
+        TacticalMapPosition Position,
+        ValorantWorldPosition World);
+
+    private sealed record SpikePlantItem(
+        long TimeMs,
+        string Planter,
+        TacticalMapPosition Position,
+        ValorantWorldPosition World);
 }

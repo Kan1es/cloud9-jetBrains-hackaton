@@ -2,6 +2,8 @@ using Cloud9.Contracts.Replay;
 
 namespace Cloud9.Web.Components.ReplayControls;
 
+internal sealed record SampledReplayPlayer(ReplayPlayer Player, bool IsInterpolated, bool IsHeldPosition);
+
 internal static class ReplayFrameSampler
 {
     public static IReadOnlyList<ReplayPlayer> At(IReadOnlyList<ReplayKeyframe> frames, long time)
@@ -43,5 +45,78 @@ internal static class ReplayFrameSampler
             }
             return null;
         }
+    }
+
+    /// <summary>
+    /// Samples all players at the requested timestamp for smooth 2D replay visualization,
+    /// interpolating across gaps up to 6000 ms and retaining the last known position when a player holds an angle.
+    /// </summary>
+    public static IReadOnlyList<SampledReplayPlayer> AtSmooth(IReadOnlyList<ReplayKeyframe> frames, long time)
+    {
+        var index = -1;
+        for (var candidate = 0; candidate < frames.Count; candidate++)
+        {
+            if (frames[candidate].TimeMs <= time) index = candidate;
+        }
+        if (index < 0) return [];
+
+        var current = frames[index];
+        var result = new List<SampledReplayPlayer>(current.Players.Count);
+        foreach (var player in current.Players)
+        {
+            if (player is not { Alive: true })
+            {
+                result.Add(new(player with { Position = null }, false, false));
+                continue;
+            }
+
+            if (player.Position is not { } sample)
+            {
+                result.Add(new(player, false, false));
+                continue;
+            }
+
+            var sampleTime = current.TimeMs - (long)(current.Source.Cursor.OccurredAt - sample.LastChangedAt.OccurredAt).TotalMilliseconds;
+            var interpolated = false;
+            var held = false;
+            ReplayPosition resolved = sample;
+
+            if (sampleTime <= time)
+            {
+                var foundNext = false;
+                for (var nextIndex = index + 1; nextIndex < frames.Count; nextIndex++)
+                {
+                    var next = frames[nextIndex];
+                    if (next.Segment != current.Segment) break;
+                    var nextPlayer = next.Players.FirstOrDefault(item => item.Id == player.Id);
+                    if (nextPlayer is not { Alive: true, Position: { } target }) break;
+                    if (target.LastChangedAt == sample.LastChangedAt) continue;
+
+                    var nextTime = next.TimeMs - (long)(next.Source.Cursor.OccurredAt - target.LastChangedAt.OccurredAt).TotalMilliseconds;
+                    var span = nextTime - sampleTime;
+                    if (span is > 0 and <= 6000 && nextTime >= time)
+                    {
+                        var fraction = Math.Clamp((double)(time - sampleTime) / span, 0, 1);
+                        resolved = sample with
+                        {
+                            X = double.Lerp(sample.X, target.X, fraction),
+                            Y = double.Lerp(sample.Y, target.Y, fraction)
+                        };
+                        interpolated = fraction is > 0 and < 1;
+                        foundNext = true;
+                    }
+                    break;
+                }
+
+                if (!foundNext && time - sampleTime > 1500)
+                {
+                    held = true;
+                }
+            }
+
+            result.Add(new(player with { Position = resolved }, interpolated, held));
+        }
+
+        return result;
     }
 }
