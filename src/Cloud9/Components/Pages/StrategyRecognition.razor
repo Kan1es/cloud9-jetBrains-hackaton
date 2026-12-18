@@ -1,26 +1,357 @@
 @page "/strategy-recognition"
+@using System.Globalization
+@using Cloud9.Analytics.Classification.Rules
+@using Cloud9.Analytics.Strategies.Aggregation
+@using Cloud9.Analytics.Strategies.Zones
 @using Cloud9.Components.Strategies
-<PageTitle>Strategy Library | STRAT//IQ</PageTitle>
-<div class="analysis-page">
-    <small>ASCENT · ATTACK · DEMO DATA</small>
-    <h1>Strategy Library</h1>
-    <p>Inferred from approach routes and plant timing. Outcomes include known results only.</p>
-    <div class="analysis-grid">
-        @foreach (var entry in StrategyCard.Demo)
+@using Cloud9.Grid
+@using DuckDB.NET.Data
+@inject GridMatchQueries MatchQueries
+@inject GridReplayReader ReplayReader
+@inject StrategyAggregationService Aggregation
+@inject ZoneMappingService Zones
+@implements IDisposable
+
+<PageTitle>Strategy Recognition | STRAT//IQ</PageTitle>
+
+<div class="strategy-page">
+    <header class="strategy-hero strat-glass">
+        <div>
+            <small class="strategy-eyebrow strat-number">
+                @(_useDemo ? "ASCENT · ATTACK · DEMO DATA" : $"STRAT//IQ · GRID SERIES {_selectedSeriesId}")
+            </small>
+            <h1>Strategy Recognition</h1>
+            <p class="strategy-subtitle">
+                Classified round approaches, Spike executes, opening picks, win rates, and direct 2D replay evidence from GRID feeds.
+            </p>
+        </div>
+
+        <div class="strategy-tools">
+            @if (!_useDemo && _localSeries.Count > 0)
+            {
+                <label>Match
+                    <select value="@_selectedSeriesId" @onchange="ChangeSeriesAsync" disabled="@_loading">
+                        @foreach (var s in _localSeries)
+                        {
+                            <option value="@s.SeriesId">@(s.Team1.Name ?? "Team 1") vs @(s.Team2.Name ?? "Team 2") (@s.SeriesId)</option>
+                        }
+                    </select>
+                </label>
+                <label>Team
+                    <select value="@_selectedTeamId" @onchange="ChangeTeamAsync" disabled="@_loading">
+                        @foreach (var team in _seriesTeams)
+                        {
+                            <option value="@team.Id">@team.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>Map
+                    <select @bind="_selectedMap" disabled="@_loading">
+                        <option value="">All maps</option>
+                        @foreach (var map in _maps)
+                        {
+                            <option value="@map">@FormatTitle(map)</option>
+                        }
+                    </select>
+                </label>
+                <label>Side
+                    <select @bind="_selectedSide" disabled="@_loading">
+                        <option value="">All sides</option>
+                        <option value="attacker">Attack</option>
+                        <option value="defender">Defense</option>
+                    </select>
+                </label>
+                <label>Classifier
+                    <select value="@_kind" @onchange="ChangeKindAsync" disabled="@_loading">
+                        <option value="observed">Observed (All maps)</option>
+                        <option value="tactical">Tactical (Ascent lanes)</option>
+                    </select>
+                </label>
+                <button type="button" @onclick="ToggleDemoAsync">Demo view</button>
+            }
+            else if (_localSeries.Count > 0)
+            {
+                <button type="button" @onclick="ToggleDemoAsync">Switch to GRID</button>
+            }
+        </div>
+    </header>
+
+    @if (_loading)
+    {
+        <p class="strategy-status strat-glass" role="status">Classifying GRID rounds &amp; strategy timings…</p>
+    }
+    else if (_error is not null)
+    {
+        <p class="strategy-error strat-glass" role="alert">@_error</p>
+    }
+    else if (_useDemo)
+    {
+        <div class="analysis-grid">
+            @foreach (var entry in StrategyCard.Demo)
+            {
+                <article class="strat-glass">
+                    <small>Inferred pattern</small>
+                    <h2>@entry.StrategyId</h2>
+                    <strong>@entry.Frequency</strong> · @entry.ObservedRounds / @entry.EligibleRounds rounds
+                    <p>Wins · @entry.Results</p>
+                    <p>Average timing · @entry.Timing</p>
+                    @foreach (var example in entry.Evidence)
+                    {
+                        <a href="@example.ReplayUrl">Replay · @example.Type</a>
+                    }
+                </article>
+            }
+        </div>
+        <StrategyComparison />
+        <Cloud9.Components.ZoneEditor.ZoneEditor />
+    }
+    else
+    {
+        var visibleSamples = FilteredSamples;
+        if (visibleSamples.Count == 0)
         {
-            <article class="strat-glass">
-                <small>Inferred pattern</small>
-                <h2>@entry.StrategyId</h2>
-                <strong>@entry.Frequency</strong> · @entry.ObservedRounds / @entry.EligibleRounds rounds
-                <p>Wins · @entry.Results</p>
-                <p>Average timing · @entry.Timing</p>
-                @foreach (var example in entry.Evidence)
-                {
-                    <a href="@example.ReplayUrl">Replay · @example.Type</a>
-                }
-            </article>
+            <p class="strategy-status strat-glass" role="status">No classified rounds match the selected filters.</p>
         }
-    </div>
-    <StrategyComparison />
-    <Cloud9.Components.ZoneEditor.ZoneEditor />
+        else
+        {
+            foreach (var sample in visibleSamples)
+            {
+                var mapName = FormatTitle(sample.Map ?? "Unknown");
+                var sideName = FormatTitle(sample.Side ?? "Unknown");
+                <section class="strategy-sample" aria-label="@($"{mapName} {sideName}")">
+                    <header class="strategy-sample-head">
+                        <h2>@CurrentTeamName · @mapName · @sideName</h2>
+                        <span class="strategy-sample-meta strat-number">
+                            @sample.ClassifiedRounds classified / @sample.EligibleRounds eligible rounds
+                        </span>
+                    </header>
+
+                    @if (sample.Strategies.Count == 0)
+                    {
+                        <p class="strategy-status strat-glass">No matching tactical executes observed in this slice.</p>
+                    }
+                    else
+                    {
+                        <div class="strategy-grid">
+                            @foreach (var strategy in sample.Strategies)
+                            {
+                                var freq = string.Create(CultureInfo.InvariantCulture, $"{strategy.Frequency * 100:0}%");
+                                var winText = strategy.WinRate is { } wr
+                                    ? string.Create(CultureInfo.InvariantCulture, $"{strategy.Wins} / {strategy.KnownOutcomes} ({wr * 100:0}%)")
+                                    : "Unavailable";
+                                var timingText = strategy.AverageTimingMs is { } ms
+                                    ? TimeSpan.FromMilliseconds(Math.Max(0, ms)).ToString(@"m\:ss", CultureInfo.InvariantCulture)
+                                    : "—";
+                                <article class="strategy-card strat-glass">
+                                    <div class="strategy-card-top">
+                                        <div>
+                                            <small class="strategy-kind">@(_kind == "observed" ? "Observed pattern" : "Inferred strategy")</small>
+                                            <h3>@FormatStrategyName(strategy.StrategyId)</h3>
+                                        </div>
+                                        <span class="strategy-freq strat-metric">@freq</span>
+                                    </div>
+
+                                    <dl class="strategy-metrics">
+                                        <div><dt>Observed rounds</dt><dd class="strat-number">@strategy.ObservedRounds / @strategy.EligibleRounds</dd></div>
+                                        <div><dt>Win rate</dt><dd class="strat-number">@winText</dd></div>
+                                        <div><dt>Avg timing</dt><dd class="strat-number">@timingText</dd></div>
+                                    </dl>
+
+                                    @if (strategy.Evidence.Count > 0)
+                                    {
+                                        <details class="strategy-evidence">
+                                            <summary>Replay evidence (@strategy.Evidence.Count)</summary>
+                                            <ul>
+                                                @foreach (var ev in strategy.Evidence.Take(12))
+                                                {
+                                                    <li>
+                                                        <span class="strat-number">Round @ev.Id.Round.RoundId · @ev.Type</span>
+                                                        <a class="strategy-replay-link" href="@ev.ReplayUrl">Open 2D Replay →</a>
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </details>
+                                    }
+                                </article>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        }
+    }
 </div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "seriesId")] public string? QuerySeriesId { get; set; }
+    [SupplyParameterFromQuery(Name = "teamId")] public string? QueryTeamId { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _loadCts;
+
+    private IReadOnlyList<GridLocalSeries> _localSeries = [];
+    private IReadOnlyList<TeamChoice> _seriesTeams = [];
+    private IReadOnlyList<StrategySample> _samples = [];
+    private string[] _maps = [];
+
+    private string _selectedSeriesId = "";
+    private string _selectedTeamId = "";
+    private string _selectedMap = "";
+    private string _selectedSide = "";
+    private string _kind = "observed";
+    private string? _lastSig;
+
+    private bool _useDemo;
+    private bool _loading;
+    private string? _error;
+
+    private string CurrentTeamName =>
+        _seriesTeams.FirstOrDefault(t => t.Id == _selectedTeamId)?.Name ?? $"Team {_selectedTeamId}";
+
+    private IReadOnlyList<StrategySample> FilteredSamples => _samples
+        .Where(s => (string.IsNullOrWhiteSpace(_selectedMap) || string.Equals(s.Map, _selectedMap, StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(_selectedSide) || string.Equals(s.Side, _selectedSide, StringComparison.OrdinalIgnoreCase)))
+        .ToArray();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_localSeries.Count == 0)
+        {
+            try
+            {
+                _localSeries = MatchQueries.ListLocalSeries(ReplayReader, _lifetime.Token);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DuckDBException)
+            {
+                _localSeries = [];
+            }
+        }
+
+        if (_localSeries.Count == 0)
+        {
+            _useDemo = true;
+            return;
+        }
+
+        var target = !string.IsNullOrWhiteSpace(QuerySeriesId) && _localSeries.Any(s => s.SeriesId == QuerySeriesId.Trim())
+            ? QuerySeriesId.Trim()
+            : _localSeries[0].SeriesId;
+
+        var sig = $"{target}|{QueryTeamId}";
+        if (_lastSig == sig) return;
+        _lastSig = sig;
+
+        ConfigureSeries(target, QueryTeamId);
+        await LoadLiveAsync();
+    }
+
+    private void ConfigureSeries(string seriesId, string? preferredTeamId)
+    {
+        _selectedSeriesId = seriesId;
+        var series = _localSeries.First(s => s.SeriesId == seriesId);
+
+        var teams = new List<TeamChoice>();
+        if (!string.IsNullOrWhiteSpace(series.Team1.Id))
+            teams.Add(new(series.Team1.Id!, series.Team1.Name ?? $"Team {series.Team1.Id}"));
+        if (!string.IsNullOrWhiteSpace(series.Team2.Id) && teams.All(t => t.Id != series.Team2.Id))
+            teams.Add(new(series.Team2.Id!, series.Team2.Name ?? $"Team {series.Team2.Id}"));
+        _seriesTeams = teams;
+
+        _selectedTeamId = (!string.IsNullOrWhiteSpace(preferredTeamId)
+            ? teams.FirstOrDefault(t => t.Id == preferredTeamId.Trim())
+            : teams.FirstOrDefault(t => t.Name.Contains("Cloud9", StringComparison.OrdinalIgnoreCase)))?.Id
+            ?? teams.FirstOrDefault()?.Id ?? "";
+
+        _selectedMap = "";
+        _selectedSide = "";
+    }
+
+    private Task ChangeSeriesAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _selectedSeriesId) return Task.CompletedTask;
+        ConfigureSeries(next, null);
+        return LoadLiveAsync();
+    }
+
+    private Task ChangeTeamAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _selectedTeamId) return Task.CompletedTask;
+        _selectedTeamId = next;
+        return LoadLiveAsync();
+    }
+
+    private Task ChangeKindAsync(ChangeEventArgs args)
+    {
+        _kind = args.Value?.ToString() == "tactical" ? "tactical" : "observed";
+        return LoadLiveAsync();
+    }
+
+    private async Task ToggleDemoAsync()
+    {
+        _useDemo = !_useDemo;
+        if (!_useDemo && _samples.Count == 0 && _localSeries.Count > 0)
+        {
+            await LoadLiveAsync();
+        }
+    }
+
+    private async Task LoadLiveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedSeriesId) || string.IsNullOrWhiteSpace(_selectedTeamId)) return;
+
+        _loadCts?.Cancel();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _loadCts = cts;
+        var token = cts.Token;
+
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            var observed = _kind == "observed";
+            _samples = await Aggregation.AnalyzeAsync(
+                _selectedSeriesId,
+                _selectedTeamId,
+                observed ? Zones : TacticalStrategyClassifier.Zones,
+                observed ? ObservedStrategyClassifier.Classify : TacticalStrategyClassifier.Classify,
+                token,
+                includeStrategyPositions: !observed);
+
+            _maps = _samples
+                .Select(s => s.Map)
+                .Where(m => !string.IsNullOrWhiteSpace(m))
+                .Select(m => m!.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or DuckDBException)
+        {
+            _error = "Could not classify strategies from the selected GRID feed.";
+        }
+        finally
+        {
+            if (_loadCts == cts) { _loadCts = null; _loading = false; }
+        }
+    }
+
+    private static string FormatTitle(string value) =>
+        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Trim().ToLowerInvariant());
+
+    private static string FormatStrategyName(string id) =>
+        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(id.Replace(":", " · ", StringComparison.Ordinal).Replace('-', ' '));
+
+    public void Dispose()
+    {
+        _loadCts?.Cancel();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record TeamChoice(string Id, string Name);
+}
