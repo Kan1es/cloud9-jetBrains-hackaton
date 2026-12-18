@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Cloud9.Analytics.Players.Advanced;
 using Cloud9.Analytics.Players.Performance;
+using Cloud9.Analytics.Strategies.Aggregation;
 using Cloud9.Analytics.Reports;
 using Cloud9.Api;
 using Cloud9.Grid;
@@ -14,6 +15,40 @@ namespace Cloud9.Tests;
 
 public sealed class PlayerReportApiTests
 {
+    [Fact]
+    public async Task ServesStrategyGroupsAndReplayByFullRoundKey()
+    {
+        using var fixture = new GridFixture();
+        WriteSeries(fixture);
+        await using var app = await StartAsync(fixture);
+        using var http = new HttpClient { BaseAddress = new Uri(Assert.Single(app.Urls)) };
+
+        var strategies = await http.GetFromJsonAsync<StrategySample[]>(
+            "/api/strategies?seriesId=42&teamId=b&map=ASCENT&side=DEFENDER");
+        var group = Assert.Single(strategies!);
+        Assert.Equal(3, group.EligibleRounds);
+        var opening = Assert.Single(group.Strategies);
+        Assert.Equal("opening-kill", opening.StrategyId);
+        Assert.Equal("/api/replay/42/1/g/r1/events/death", Assert.Single(opening.Evidence).ReplayUrl);
+
+        var rounds = await http.GetFromJsonAsync<JsonElement>("/api/replay/42/rounds?gameId=g&session=1");
+        Assert.Equal(3, rounds.GetArrayLength());
+        var key = rounds[0].GetProperty("key");
+        Assert.Equal(("42", 1, "g", "r1"), (key.GetProperty("seriesId").GetString(), key.GetProperty("session").GetInt32(),
+            key.GetProperty("gameId").GetString(), key.GetProperty("roundId").GetString()));
+
+        var timeline = await http.GetFromJsonAsync<JsonElement>("/api/replay/42/1/g/r1/timeline");
+        Assert.Contains(timeline.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("source").GetProperty("id").GetString() == "cast-1");
+        var frames = await http.GetFromJsonAsync<JsonElement>("/api/replay/42/1/g/r1/keyframes");
+        Assert.Equal(0, frames.GetProperty("items")[0].GetProperty("timeMs").GetInt64());
+
+        using var missing = await http.GetAsync("/api/replay/42/2/g/r1/timeline");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        using var invalid = await http.GetAsync("/api/replay/42/0/g/r1/keyframes");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
     [Fact]
     public async Task FiltersPlayerTotalsAndTradeEvents()
     {
