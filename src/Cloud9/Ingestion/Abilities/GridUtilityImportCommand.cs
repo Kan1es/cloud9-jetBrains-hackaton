@@ -1,5 +1,4 @@
-using Cloud9.Grid;
-using Cloud9.Infrastructure.DuckDB;
+using Cloud9.Ingestion.Jobs;
 using DuckDB.NET.Data;
 using Microsoft.Extensions.Options;
 
@@ -21,24 +20,8 @@ internal static class GridUtilityImportCommand
 
         try
         {
-            var replay = services.GetRequiredService<GridReplayReader>();
-            if (replay.FindFeed(seriesId) is not { } feedPath)
-            {
-                Console.Error.WriteLine($"GRID event file not found for series '{seriesId}'.");
-                return 1;
-            }
-            var settings = services.GetRequiredService<IOptions<GridOptions>>().Value;
-            var supplementPath = Path.Combine("val-ability-supplements", $"{seriesId}.jsonl.zst");
-            if (File.Exists(Path.Combine(settings.DataPath, supplementPath)))
-            {
-                var importer = services.GetRequiredService<GridAbilitySupplementImporter>();
-                await importer.ImportAsync(supplementPath, cancellation.Token, expectedSeriesId: seriesId);
-            }
-
-            var normalizer = services.GetRequiredService<GridAbilityNormalizer>();
-            var series = await normalizer.NormalizeAsync(seriesId, feedPath, cancellation.Token);
-            services.GetRequiredService<UtilityStorage>().ReplaceSeries(series, cancellation.Token);
-            Console.WriteLine($"Imported {series.Casts.Count} utility casts from {series.Rounds.Count} valid rounds for series {seriesId}.");
+            var result = await services.GetRequiredService<IUtilityImportRunner>().RunAsync(seriesId, _ => { }, cancellation.Token);
+            Console.WriteLine($"Imported {result.Casts} utility casts from {result.Rounds} valid rounds for series {seriesId}.");
             return 0;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

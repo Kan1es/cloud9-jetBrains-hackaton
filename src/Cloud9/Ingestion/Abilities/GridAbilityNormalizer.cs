@@ -6,7 +6,11 @@ namespace Cloud9.Ingestion.Abilities;
 
 internal sealed class GridAbilityNormalizer(GridRoundExtractor extractor, GridMatchQueries queries)
 {
-    public async Task<UtilitySeries> NormalizeAsync(string seriesId, string feedPath, CancellationToken token)
+    public Task<UtilitySeries> NormalizeAsync(string seriesId, string feedPath, CancellationToken token) =>
+        NormalizeAsync(seriesId, feedPath, gameId => queries.ListSupplementCasts(seriesId, gameId, token), token);
+
+    internal async Task<UtilitySeries> NormalizeAsync(string seriesId, string feedPath,
+        Func<string, IReadOnlyList<GridSupplementCast>> readSupplements, CancellationToken token)
     {
         var rounds = new List<UtilityRound>();
         var players = new List<UtilityRoundPlayer>();
@@ -23,7 +27,7 @@ internal sealed class GridAbilityNormalizer(GridRoundExtractor extractor, GridMa
         foreach (var game in validRounds.GroupBy(round => round.GameId))
         {
             token.ThrowIfCancellationRequested();
-            var supplements = queries.ListSupplementCasts(seriesId, game.Key, token);
+            var supplements = readSupplements(game.Key);
             var byEvent = supplements.Where(supplement => supplement.GridEventId is not null)
                 .ToDictionary(supplement => supplement.GridEventId!, StringComparer.Ordinal);
 

@@ -147,7 +147,7 @@ public sealed class PlayerReportApiTests
         Assert.Equal(0, recommendations.GetArrayLength());
     }
 
-    private static async Task<WebApplication> StartAsync(GridFixture fixture)
+    internal static async Task<WebApplication> StartAsync(GridFixture fixture)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Services.AddSingleton(fixture.Options);
@@ -163,7 +163,7 @@ public sealed class PlayerReportApiTests
         return app;
     }
 
-    internal static void WriteSeries(GridFixture fixture)
+    internal static void WriteSeries(GridFixture fixture, bool includeInvalidSession = false, string openingEventId = "death")
     {
         var game = Entity("game", "g", new { map = new { name = "ascent" } });
         var player = Entity("player", "p", new { teamId = "a" });
@@ -188,13 +188,20 @@ public sealed class PlayerReportApiTests
             }
             if (index == 1)
             {
-                Add("player-killed-player", "death", enemy, teammate);
+                Add("player-killed-player", openingEventId, enemy, teammate);
                 Add("player-killed-player", "retaliation", player, enemy);
+                Add("team-won-round", "winner", Entity("team", "a"), round);
             }
             Add("game-ended-round", $"end-{index}", game, round);
         }
         Add("tournament-ended-series", "final", state: Result("g", true), full: true);
         Add("grid-ended-feed", "close");
+        if (includeInvalidSession)
+        {
+            packets.Add(Packet(1, 50, "grid-started-feed", "open-invalid"));
+            packets.Add(Packet(2, 51, "tournament-ended-series", "invalid", state: Result("g", false), full: true));
+            packets.Add(Packet(3, 52, "grid-ended-feed", "close-invalid"));
+        }
         fixture.Write("events_42_grid.jsonl.zst", packets);
 
         void Add(string type, string id, object? actor = null, object? target = null, object? state = null, bool full = false)

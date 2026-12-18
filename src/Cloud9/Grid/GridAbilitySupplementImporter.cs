@@ -42,6 +42,23 @@ internal sealed class GridAbilitySupplementImporter(GridJsonlReader reader, IOpt
     public async Task<GridAbilitySupplementImportResult> ImportAsync(string path, CancellationToken cancellationToken = default,
         string? expectedSeriesId = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var databasePath = options.Value.DatabasePath;
+        var databaseDirectory = Path.GetDirectoryName(databasePath)
+            ?? throw new ArgumentException("Grid:DatabasePath must name a database file.");
+        Directory.CreateDirectory(databaseDirectory);
+        using var connection = new DuckDBConnection(new DuckDBConnectionStringBuilder { DataSource = databasePath }.ConnectionString);
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+        var result = await ImportAsync(path, connection, transaction, cancellationToken, expectedSeriesId);
+        cancellationToken.ThrowIfCancellationRequested();
+        transaction.Commit();
+        return result;
+    }
+
+    internal async Task<GridAbilitySupplementImportResult> ImportAsync(string path, DuckDBConnection connection,
+        DuckDBTransaction transaction, CancellationToken cancellationToken, string? expectedSeriesId)
+    {
         await using var rows = reader.ReadAsync(path, cancellationToken).GetAsyncEnumerator();
         if (!await rows.MoveNextAsync())
         {
@@ -53,15 +70,6 @@ internal sealed class GridAbilitySupplementImporter(GridJsonlReader reader, IOpt
         {
             throw new InvalidDataException("The Ability Supplement file belongs to a different GRID series.");
         }
-        var databasePath = options.Value.DatabasePath;
-        var databaseDirectory = Path.GetDirectoryName(databasePath)
-            ?? throw new ArgumentException("Grid:DatabasePath must name a database file.");
-        Directory.CreateDirectory(databaseDirectory);
-
-        var connectionString = new DuckDBConnectionStringBuilder { DataSource = databasePath };
-        using var connection = new DuckDBConnection(connectionString.ConnectionString);
-        connection.Open();
-        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = CreateTable;
@@ -93,9 +101,7 @@ internal sealed class GridAbilitySupplementImporter(GridJsonlReader reader, IOpt
             }
         } while (await rows.MoveNextAsync());
 
-        cancellationToken.ThrowIfCancellationRequested();
-        transaction.Commit();
-        return new(databasePath, seriesId, line, linkedCasts);
+        return new(options.Value.DatabasePath, seriesId, line, linkedCasts);
     }
 
     private static bool InsertRow(DuckDBCommand command, JsonElement row, string seriesId, long line)

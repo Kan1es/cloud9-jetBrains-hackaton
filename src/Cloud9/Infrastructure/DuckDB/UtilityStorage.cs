@@ -1,5 +1,6 @@
 using Cloud9.Grid;
 using Cloud9.Ingestion.Abilities;
+using Cloud9.Ingestion.Validation;
 using DuckDB.NET.Data;
 using Microsoft.Extensions.Options;
 
@@ -7,6 +8,12 @@ namespace Cloud9.Infrastructure.DuckDB;
 
 internal sealed class UtilityStorage(IOptions<GridOptions> options)
 {
+    internal const string CatalogProbe = """
+        SELECT count(*) = 3 FROM duckdb_tables()
+        WHERE database_name = current_database() AND schema_name = 'main'
+            AND table_name IN ('utility_rounds', 'utility_round_players', 'utility_casts')
+        """;
+
     private const string Schema = """
         CREATE TABLE IF NOT EXISTS utility_rounds (
             series_id VARCHAR NOT NULL, session INTEGER NOT NULL, game_id VARCHAR NOT NULL, round_id VARCHAR NOT NULL,
@@ -34,10 +41,17 @@ internal sealed class UtilityStorage(IOptions<GridOptions> options)
     public void ReplaceSeries(UtilitySeries series, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(Path.GetDirectoryName(options.Value.DatabasePath)!);
-        using var connection = CreateConnection(DuckDBAccessMode.ReadWrite);
-        connection.Open();
+        using var connection = OpenWriteConnection();
         using var transaction = connection.BeginTransaction();
+        ReplaceSeries(series, connection, transaction, token);
+        token.ThrowIfCancellationRequested();
+        transaction.Commit();
+    }
+
+    internal void ReplaceSeries(UtilitySeries series, DuckDBConnection connection, DuckDBTransaction transaction,
+        CancellationToken token)
+    {
+        UtilityImportValidator.Validate(series, token);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = Schema;
@@ -63,7 +77,9 @@ internal sealed class UtilityStorage(IOptions<GridOptions> options)
                 .AppendValue(value.RoundId).AppendValue(value.PlayerId).AppendValue(value.PlayerName)
                 .AppendValue(value.TeamId).AppendValue(value.Side).AppendValue(value.Agent);
         });
-        Append(connection, "utility_casts", series.Casts, token, static (row, value) =>
+        // Keep common map and ability filters clustered in newly written row groups.
+        Append(connection, "utility_casts", series.Casts.OrderBy(cast => cast.Map, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(cast => cast.AbilityId, StringComparer.Ordinal), token, static (row, value) =>
         {
             row.AppendValue(value.Id).AppendValue(value.SeriesId).AppendValue(value.Session).AppendValue(value.GameId)
                 .AppendValue(value.RoundId).AppendValue(value.RoundNumber).AppendValue(value.Map).AppendValue(value.TeamId)
@@ -77,11 +93,15 @@ internal sealed class UtilityStorage(IOptions<GridOptions> options)
                 .AppendValue(value.EventIndex).AppendValue(value.SupplementSourceLine);
         });
 
-        token.ThrowIfCancellationRequested();
-        transaction.Commit();
     }
 
-    private static void Append<T>(DuckDBConnection connection, string table, IReadOnlyList<T> rows,
+    internal DuckDBConnection OpenWriteConnection()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(options.Value.DatabasePath)!);
+        return OpenConnection();
+    }
+
+    private static void Append<T>(DuckDBConnection connection, string table, IEnumerable<T> rows,
         CancellationToken token, Action<IDuckDBAppenderRow, T> write)
     {
         using var appender = connection.CreateAppender(table);
@@ -100,16 +120,11 @@ internal sealed class UtilityStorage(IOptions<GridOptions> options)
         {
             return null;
         }
-        var connection = CreateConnection(DuckDBAccessMode.ReadOnly);
+        var connection = OpenConnection();
         try
         {
-            connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT count(*) = 3 FROM information_schema.tables
-                WHERE table_catalog = current_database() AND table_schema = 'main'
-                    AND table_name IN ('utility_rounds', 'utility_round_players', 'utility_casts')
-                """;
+            command.CommandText = CatalogProbe;
             if (command.ExecuteScalar() is true)
             {
                 return connection;
@@ -124,6 +139,21 @@ internal sealed class UtilityStorage(IOptions<GridOptions> options)
         return null;
     }
 
-    private DuckDBConnection CreateConnection(DuckDBAccessMode mode) =>
-        new(new DuckDBConnectionStringBuilder { DataSource = options.Value.DatabasePath, AccessMode = mode }.ConnectionString);
+    private DuckDBConnection OpenConnection()
+    {
+        var connection = new DuckDBConnection(new DuckDBConnectionStringBuilder
+        {
+            DataSource = options.Value.DatabasePath
+        }.ConnectionString);
+        try
+        {
+            connection.Open();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
 }

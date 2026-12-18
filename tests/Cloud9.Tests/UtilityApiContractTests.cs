@@ -19,7 +19,7 @@ public sealed class UtilityApiContractTests
         using var fixture = new GridFixture();
         var storage = new UtilityStorage(fixture.Options);
         var series = UtilityFixtures.Series();
-        var sample = series.Casts[0] with { OccurredAt = series.Casts[0].OccurredAt.AddSeconds(-1) };
+        var sample = series.Casts[0] with { GridEventId = null, OccurredAt = series.Casts[0].OccurredAt.AddSeconds(-1) };
         storage.ReplaceSeries(series with
         {
             Casts =

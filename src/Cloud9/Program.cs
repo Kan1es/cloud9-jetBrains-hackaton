@@ -60,6 +60,7 @@ builder.Services.AddSingleton<GridReplayReader>();
 builder.Services.AddPlayerReportAnalytics();
 builder.Services.AddSingleton<GridAbilityNormalizer>();
 builder.Services.AddSingleton<UtilityStorage>();
+builder.Services.AddLocalImports();
 builder.Services.AddSingleton<UtilityQueryService>();
 builder.Services.AddSingleton<IUtilityClusterProvider, SpatialUtilityClusterProvider>();
 builder.Services.AddHttpClient(nameof(Cloud9ApiTransport));
@@ -107,6 +108,7 @@ app.MapStaticAssets();
 app.MapValorantEndpoints();
 app.MapPlayerReportAnalytics();
 app.MapUtilityEndpoints();
+app.MapLocalImports();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
