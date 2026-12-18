@@ -7,12 +7,13 @@ namespace Cloud9.Analytics.Operator.Statistics;
 
 internal sealed class OperatorStatisticsService(GridJsonlReader reader, GridRoundExtractor extractor, OperatorWeaponTracker tracker)
 {
-    public async Task<IReadOnlyList<OperatorPlayerStatistics>> AnalyzeAsync(string path, CancellationToken token = default)
+    public async Task<IReadOnlyList<OperatorPlayerStatistics>> AnalyzeAsync(string path, CancellationToken token = default,
+        Func<GridExtractedRound, bool>? include = null)
     {
         var rounds = new List<GridExtractedRound>();
         await foreach (var round in extractor.ReadAsync(path, token))
         {
-            if (round.SessionValid == true && round.Ended is not null)
+            if (round.SessionValid == true && round.Ended is not null && include?.Invoke(round) != false)
             {
                 rounds.Add(round);
             }

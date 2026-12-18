@@ -9,7 +9,7 @@ internal sealed class OperatorPositionAnalyzer(OperatorWeaponTracker tracker, Gr
 {
     // Cells use GRID world units. Timing buckets are relative to the end of freeze time.
     public async Task<OperatorPositionAnalysis> AnalyzeAsync(string path, int cellSize = 500, int bucketMs = 5000,
-        CancellationToken token = default)
+        CancellationToken token = default, Func<OperatorPossession, bool>? include = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellSize);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bucketMs);
@@ -17,6 +17,10 @@ internal sealed class OperatorPositionAnalyzer(OperatorWeaponTracker tracker, Gr
         var intervals = new List<IntervalEvidence>();
         await foreach (var possession in tracker.ReadAsync(path, token))
         {
+            if (include?.Invoke(possession) == false)
+            {
+                continue;
+            }
             var key = (possession.SeriesId, possession.Session, possession.GameId, possession.RoundId);
             if (!scopes.TryGetValue(key, out var round))
             {
