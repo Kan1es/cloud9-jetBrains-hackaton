@@ -21,7 +21,7 @@
                 <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
             </select>
             <select aria-label="Round" value="@Round" @onchange="ChangeRound">
-                @foreach (var number in AvailableRounds())
+                @foreach (var number in _availableRounds)
                 {
                     <option value="@number">Round @number</option>
                 }
@@ -119,13 +119,7 @@
     private bool _playing;
     private CancellationTokenSource? _playback;
 
-    private IEnumerable<int> AvailableRounds()
-    {
-        foreach (var number in Enumerable.Range(1, 24))
-        {
-            if (DemoRound.Find(Series!, 1, Game!, number) != null) yield return number;
-        }
-    }
+    private int[] _availableRounds = [];
 
     private void ChangeRound(ChangeEventArgs args) =>
         Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
@@ -171,6 +165,7 @@
         Session ??= 1;
         Game ??= "ascent-1";
         Round ??= 3;
+        _availableRounds = Enumerable.Range(1, 24).Where(n => DemoRound.Find(Series, Session.Value, Game, n) != null).ToArray();
         _clip = DemoRound.Find(Series, Session.Value, Game, Round.Value);
         Dispose();
         if (_clip != null)

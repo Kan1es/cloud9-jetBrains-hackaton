@@ -201,7 +201,7 @@ h1, h2, h3, h4, h5, h6 {
     outline: 3px solid light-dark(#00547a, #78dfff);
     outline-offset: 3px;
 }
-.analysis-page :is(button, select, summary) { min-height: 44px; }
+.analysis-page :is(button, select, summary):where(:not(.tactical-map *)) { min-height: 44px; }
 .analysis-page input[type=range] { width: 100%; accent-color: var(--strat-color-brand); }
 .analysis-page .strat-glass { border: 1px solid var(--strat-color-border); }
 .analysis-page :is(small, a) { color: light-dark(#00547a, #89deff); }
@@ -225,10 +225,10 @@ h1, h2, h3, h4, h5, h6 {
     border-radius: 18px;
     overflow-wrap: anywhere;
 }
-.analysis-page :is(article, section) > * + * { margin-top: 10px; }
+.analysis-page :is(article, section):not(.tactical-map) > * + * { margin-top: 10px; }
 .analysis-page strong { font: 600 1.4rem var(--strat-font-mono); }
 .analysis-page a { display: inline-block; margin-right: 12px; }
-.analysis-page :is(button, select, textarea, input:not([type=range])) {
+.analysis-page :is(button, select, textarea, input:not([type=range])):where(:not(.tactical-map *)) {
     color: inherit;
     background: var(--strat-color-surface-raised);
     padding: 9px 14px;
