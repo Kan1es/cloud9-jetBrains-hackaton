@@ -14,7 +14,7 @@
         <p>@Series · Session @Session · @Game · Round @Round · @_time ms</p>
         <button @onclick="Bookmark">Bookmark this moment</button>
         <div class="analysis-tools">
-            <button @onclick="Toggle">@(_playing ? "Pause" : "Play")</button>
+            <button id="toggle-playback" @onclick="Toggle">@(_playing ? "Pause" : "Play")</button>
             <button @onclick="_clock.Previous">Previous event</button>
             <button @onclick="_clock.Next">Next event</button>
             <select aria-label="Playback speed" @bind="_clock.Speed">
@@ -27,6 +27,7 @@
                 }
             </select>
         </div>
+        <small>Space · Play / pause　← → · Seek 5 s　[ ] · Speed</small>
         <input aria-label="Replay time" type="range" min="0" max="@_clock.End" value="@_time"
                @oninput="e => _clock.Seek(int.Parse(e.Value!.ToString()!))" />
         <div class="analysis-tools">
