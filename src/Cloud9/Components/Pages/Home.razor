@@ -1,21 +1,287 @@
 @page "/"
-<MudButton Href="demo" Color="Color.Primary">Coach walkthrough · Demo</MudButton>
-@inject ISnackbar Snackbar
+@using System.Globalization
+@using Cloud9.Grid
+@using Microsoft.AspNetCore.WebUtilities
+@inject GridMatchQueries Queries
+@inject GridReplayReader Replay
+@implements IDisposable
 
-<PageTitle>Cloud9</PageTitle>
+<PageTitle>Matches | STRAT//IQ</PageTitle>
 
-<MudContainer MaxWidth="MaxWidth.Medium" Class="py-8">
-    <MudStack AlignItems="AlignItems.Start" Spacing="3">
-        <MudText Typo="Typo.h1">Cloud9</MudText>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ShowSnackbar">
-            Check MudBlazor
-        </MudButton>
-    </MudStack>
-</MudContainer>
+<div class="matches-page">
+    <header class="matches-hero strat-glass">
+        <div>
+            <p class="matches-eyebrow strat-number">STRAT//IQ · VCT GRID WORKSPACE</p>
+            <h1>Match Hub</h1>
+            <p class="matches-subtitle">
+                Select any local GRID series to open 2D player &amp; utility replay, anti-strat scouting, Operator profiling, and strategy recognition.
+            </p>
+        </div>
+        <dl class="matches-stats">
+            <div>
+                <dt>Replay-ready series</dt>
+                <dd class="strat-metric">@_localSeries.Count</dd>
+            </div>
+            <div>
+                <dt>VCT matches indexed</dt>
+                <dd class="strat-metric">@_archiveTotalMatches</dd>
+            </div>
+            <div>
+                <dt>Maps with utility</dt>
+                <dd class="strat-metric">@_utilityMaps.Count</dd>
+            </div>
+        </dl>
+    </header>
+
+    <section class="matches-section" aria-labelledby="local-matches-title">
+        <div class="matches-section-head">
+            <div>
+                <h2 id="local-matches-title">Playable GRID Series</h2>
+                <p>Full event feeds &amp; ability supplements available locally for instant 2D replay and coaching analysis.</p>
+            </div>
+        </div>
+
+        @if (_localSeries.Count == 0)
+        {
+            <div class="matches-empty strat-glass">
+                <p>No local <code>events_*_grid.jsonl.zst</code> feeds were found under <code>Grid:DataPath</code>.</p>
+            </div>
+        }
+        else
+        {
+            <div class="series-grid">
+                @foreach (var series in _localSeries)
+                {
+                    var validGames = series.Games.Where(g => g.SessionValid != false).ToArray();
+                    var firstGame = validGames.FirstOrDefault();
+                    var primaryTeam = PickPrimaryTeam(series);
+                    <article class="series-card strat-glass">
+                        <header class="series-card-header">
+                            <div>
+                                <p class="series-meta strat-number">
+                                    SERIES @series.SeriesId · @(series.StartedAt?.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) ?? "Date unknown")
+                                </p>
+                                <h3>@(series.Team1.Name ?? "Team 1") vs @(series.Team2.Name ?? "Team 2")</h3>
+                            </div>
+                            <span class="series-badge">Replay Ready</span>
+                        </header>
+
+                        @if (validGames.Length > 0)
+                        {
+                            <div class="series-maps">
+                                @foreach (var game in validGames)
+                                {
+                                    var mapName = FormatMapName(game.Map);
+                                    <a class="series-map-chip" href="@ReplayLink(series.SeriesId, game.GameId, game.Session)">
+                                        <span class="series-map-name">@mapName</span>
+                                        <span class="series-map-score strat-number">@(game.Team1.Score?.ToString(CultureInfo.InvariantCulture) ?? "–"):@(game.Team2.Score?.ToString(CultureInfo.InvariantCulture) ?? "–")</span>
+                                        <span class="series-map-cta">2D Replay →</span>
+                                    </a>
+                                }
+                            </div>
+                        }
+
+                        <div class="series-actions">
+                            @if (firstGame is not null)
+                            {
+                                <a class="series-action series-action-primary" href="@ReplayLink(series.SeriesId, firstGame.GameId, firstGame.Session)">
+                                    Watch 2D Replay
+                                </a>
+                            }
+                            @if (primaryTeam.Id is not null)
+                            {
+                                <a class="series-action" href="@AntiStratLink(series.SeriesId, primaryTeam.Id, firstGame?.Map)">
+                                    Anti-Strat
+                                </a>
+                            }
+                            <a class="series-action" href="@UtilityLink(series.SeriesId, firstGame?.Map)">
+                                Utility
+                            </a>
+                            <a class="series-action" href="@OperatorLink(series.SeriesId)">
+                                Operator
+                            </a>
+                            <a class="series-action" href="@PlayersLink(series.SeriesId)">
+                                Players
+                            </a>
+                            @if (primaryTeam.Id is not null)
+                            {
+                                <a class="series-action" href="@StrategyLink(series.SeriesId, primaryTeam.Id)">
+                                    Strategies
+                                </a>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+
+    <section class="matches-section" aria-labelledby="archive-matches-title">
+        <div class="matches-section-head">
+            <div>
+                <h2 id="archive-matches-title">VCT GRID Metadata Archive</h2>
+                <p>Search all VALORANT series indexed in local DuckDB metadata.</p>
+            </div>
+            <form class="archive-filters" @onsubmit="SearchArchive" @onsubmit:preventDefault>
+                <label>Search team or series
+                    <input @bind="_query" placeholder="e.g. Cloud9, G2, Sentinels…" />
+                </label>
+                <label>Map
+                    <select @bind="_selectedMap" @bind:after="SearchArchive">
+                        <option value="">All maps</option>
+                        @foreach (var map in _allMaps)
+                        {
+                            <option value="@map">@FormatMapName(map)</option>
+                        }
+                    </select>
+                </label>
+                <button type="submit">Search</button>
+            </form>
+        </div>
+
+        @if (_archiveMatches.Count == 0)
+        {
+            <p class="matches-empty strat-glass">No matches found for the current filter.</p>
+        }
+        else
+        {
+            <div class="archive-table-wrap strat-glass">
+                <table class="archive-table">
+                    <thead>
+                        <tr>
+                            <th>Series</th>
+                            <th>Matchup</th>
+                            <th>Maps</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var match in _archiveMatches)
+                        {
+                            var isLocal = _localSeriesIds.Contains(match.SeriesId);
+                            <tr>
+                                <td class="strat-number">@match.SeriesId</td>
+                                <td><strong>@(match.Team1.Name ?? "TBD")</strong> vs <strong>@(match.Team2.Name ?? "TBD")</strong></td>
+                                <td>@(string.IsNullOrWhiteSpace(match.Maps) ? "—" : string.Join(", ", match.Maps.Split(", ").Select(FormatMapName)))</td>
+                                <td class="strat-number">@(match.StartedAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "—")</td>
+                                <td>
+                                    <span class="archive-status" data-ready="@(isLocal ? "true" : "false")">
+                                        @(isLocal ? "Replay Ready" : "Metadata")
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (isLocal)
+                                    {
+                                        <a class="archive-link" href="@($"/tactical-replay?seriesId={Uri.EscapeDataString(match.SeriesId)}")">Open Replay</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="archive-muted">Feed not downloaded</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</div>
 
 @code {
-    private void ShowSnackbar()
+    private readonly CancellationTokenSource _lifetime = new();
+    private IReadOnlyList<GridLocalSeries> _localSeries = [];
+    private HashSet<string> _localSeriesIds = new(StringComparer.Ordinal);
+    private IReadOnlyList<string> _utilityMaps = [];
+    private IReadOnlyList<GridMatchSummary> _archiveMatches = [];
+    private int _archiveTotalMatches;
+    private string _query = "Cloud9";
+    private string _selectedMap = "";
+
+    private static readonly string[] _allMaps =
+    [
+        "ascent", "icebox", "haven", "pearl", "lotus", "bind",
+        "split", "sunset", "corrode", "abyss", "fracture", "breeze"
+    ];
+
+    protected override void OnInitialized()
     {
-        Snackbar.Add("MudBlazor is working.", Severity.Success);
+        try
+        {
+            _localSeries = Queries.ListLocalSeries(Replay, _lifetime.Token);
+            _localSeriesIds = _localSeries.Select(s => s.SeriesId).ToHashSet(StringComparer.Ordinal);
+            _utilityMaps = Queries.ListUtilityMaps(_lifetime.Token);
+            _archiveTotalMatches = Queries.SearchMatches(null, null, 1000, 0, _lifetime.Token).Count;
+            SearchArchive();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DuckDB.NET.Data.DuckDBException)
+        {
+            // Keep graceful empty state if DB hasn't been initialized yet.
+        }
+    }
+
+    private void SearchArchive()
+    {
+        try
+        {
+            _archiveMatches = Queries.SearchMatches(_query, _selectedMap, 25, 0, _lifetime.Token);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DuckDB.NET.Data.DuckDBException)
+        {
+            _archiveMatches = [];
+        }
+    }
+
+    private static GridMatchTeam PickPrimaryTeam(GridLocalSeries series)
+    {
+        if (series.Team2.Name?.Contains("Cloud9", StringComparison.OrdinalIgnoreCase) == true && series.Team1.Id is not null)
+            return series.Team1;
+        if (series.Team1.Name?.Contains("Cloud9", StringComparison.OrdinalIgnoreCase) == true && series.Team2.Id is not null)
+            return series.Team2;
+        return series.Team1.Id is not null ? series.Team1 : series.Team2;
+    }
+
+    private static string FormatMapName(string? map) => string.IsNullOrWhiteSpace(map)
+        ? "Unknown"
+        : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(map.Trim().ToLowerInvariant());
+
+    private static string ReplayLink(string seriesId, string gameId, int? session) => QueryHelpers.AddQueryString("/tactical-replay",
+        new Dictionary<string, string?>
+        {
+            ["seriesId"] = seriesId,
+            ["gameId"] = gameId,
+            ["session"] = (session ?? 1).ToString(CultureInfo.InvariantCulture)
+        });
+
+    private static string AntiStratLink(string seriesId, string teamId, string? map) => QueryHelpers.AddQueryString("/anti-strat",
+        new Dictionary<string, string?>
+        {
+            ["seriesId"] = seriesId,
+            ["teamId"] = teamId,
+            ["map"] = map
+        });
+
+    private static string UtilityLink(string seriesId, string? map) => QueryHelpers.AddQueryString("/utility-placement",
+        new Dictionary<string, string?>
+        {
+            ["seriesId"] = seriesId,
+            ["map"] = map
+        });
+
+    private static string OperatorLink(string seriesId) => QueryHelpers.AddQueryString("/operator-profiler",
+        new Dictionary<string, string?> { ["seriesId"] = seriesId });
+
+    private static string PlayersLink(string seriesId) => QueryHelpers.AddQueryString("/player-analytics",
+        new Dictionary<string, string?> { ["seriesId"] = seriesId });
+
+    private static string StrategyLink(string seriesId, string teamId) => QueryHelpers.AddQueryString("/strategy-recognition",
+        new Dictionary<string, string?> { ["seriesId"] = seriesId, ["teamId"] = teamId });
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 }
