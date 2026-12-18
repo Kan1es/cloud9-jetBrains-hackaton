@@ -23,6 +23,11 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
         string? seriesId = null;
         long previousSequence = 0;
         var isValorant = false;
+        var session = 1;
+        var feedEnded = false;
+        var document = new GridSeriesDocument();
+        var eventsByKey = new Dictionary<(string Type, string? Actor, string? Target, string? Game),
+            List<(string EventId, string? CorrelationId)>>();
 
         await foreach (var packet in reader.ReadAsync(path, cancellationToken))
         {
@@ -31,20 +36,40 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
             var events = Property(packet, "events");
             var packetSeries = Text(packet, "seriesId");
             if (sequence.ValueKind != JsonValueKind.Number || !sequence.TryGetInt64(out var number)
-                || number <= previousSequence || timestamp.ValueKind != JsonValueKind.String
+                || number < 1 || timestamp.ValueKind != JsonValueKind.String
                 || !timestamp.TryGetDateTimeOffset(out var occurredAt) || events.ValueKind != JsonValueKind.Array
                 || string.IsNullOrEmpty(packetSeries) || (seriesId is not null && packetSeries != seriesId))
             {
                 throw new InvalidDataException($"Invalid GRID series packet after sequence {previousSequence}.");
             }
 
+            if (feedEnded)
+            {
+                if (number != 1 || events.GetArrayLength() == 0 || Text(events[0], "type") != "grid-started-feed")
+                {
+                    throw new InvalidDataException("A new GRID session must begin with grid-started-feed at sequence 1.");
+                }
+
+                session++;
+                match = new Match();
+                document = new GridSeriesDocument();
+                eventsByKey.Clear();
+                previousSequence = 0;
+                feedEnded = false;
+            }
+            if (number <= previousSequence)
+            {
+                throw new InvalidDataException($"Out-of-order GRID sequence {number} in session {session}.");
+            }
+
             seriesId = packetSeries;
             previousSequence = number;
+            var correlationId = Text(packet, "correlationId");
             var eventIndex = 0;
             foreach (var item in events.EnumerateArray())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var cursor = new GridEventCursor(number, eventIndex++, occurredAt);
+                var cursor = new GridEventCursor(number, eventIndex++, occurredAt, session);
                 var id = Text(item, "id");
                 var type = Text(item, "type");
                 if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(type))
@@ -77,11 +102,49 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
                     continue;
                 }
 
+                var actorId = Text(actor, "id");
+                var targetId = Text(target, "id");
+                var reversalIndex = type.IndexOf("-!", StringComparison.Ordinal);
+                var gameId = Text(actor, "type") == "game" ? actorId
+                    : Text(target, "type") == "game" ? targetId : match.Game?.Id ?? match.LastClosedGameId;
+                var key = (reversalIndex < 0 ? type : type.Remove(reversalIndex + 1, 1), actorId, targetId, gameId);
+                string? reversed = null;
+                if (reversalIndex < 0)
+                {
+                    if (!eventsByKey.TryGetValue(key, out var history))
+                    {
+                        eventsByKey.Add(key, history = []);
+                    }
+                    history.Add((id, correlationId));
+                }
+                else if (eventsByKey.TryGetValue(key, out var history) && history.Count > 0)
+                {
+                    var index = correlationId is null ? -1 : history.FindLastIndex(entry => entry.CorrelationId == correlationId);
+                    if (index < 0)
+                    {
+                        index = history.Count - 1;
+                    }
+                    reversed = history[index].EventId;
+                    history.RemoveAt(index);
+                }
+
+                document.Apply(series, Property(item, "seriesStateDelta"), Boolean(item, "includesFullState") == true);
+                if (type == "series-!started-game" && targetId is not null)
+                {
+                    document.RemoveGame(targetId);
+                }
+                if (type == "game-!started-round" && actorId is not null && targetId is not null)
+                {
+                    document.RemoveRound(actorId, targetId);
+                }
+
                 match.Apply(type, actor, target, series, cursor);
+                feedEnded = type == "grid-ended-feed";
                 var state = new GridMatchState(seriesId, match.Finished, match.Teams, cursor,
-                    id, type, Text(actor, "id"), Text(target, "id"), match.Game, match.Round);
+                    id, type, actorId, targetId, match.Game, match.Round, reversed,
+                    feedEnded ? document.Finish(feedEnded: true) : null);
                 yield return new GridMatchEvent(state, actor, target);
-                match.CloseEndedScopes(type, Text(target, "id"));
+                match.CloseEndedScopes(type, targetId);
             }
         }
 
@@ -93,11 +156,15 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
 
     private sealed class Match
     {
+        private GridGameState? lastClosedGame;
+        private GridRoundState? lastClosedRound;
+
         public bool Finished { get; private set; }
         public ImmutableDictionary<string, GridTeamState> Teams { get; private set; } =
             ImmutableDictionary<string, GridTeamState>.Empty;
         public GridGameState? Game { get; private set; }
         public GridRoundState? Round { get; private set; }
+        public string? LastClosedGameId => lastClosedGame?.Id;
 
         public void Apply(string type, JsonElement actor, JsonElement target, JsonElement series, GridEventCursor cursor)
         {
@@ -120,12 +187,22 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
             {
                 Game = new(RequiredId(targetId, type));
                 Round = null;
+                lastClosedRound = null;
             }
             else if (type == "game-started-round")
             {
                 var gameId = RequiredId(actorId, type);
                 Game = Game is { } current && current.Id == gameId ? ResetRound(current) : new(gameId);
                 Round = new(RequiredId(targetId, type), Integer(targetState, "sequenceNumber"));
+            }
+            else if (type == "series-!ended-game" && Game is null && lastClosedGame is { } closed && closed.Id == targetId)
+            {
+                Game = closed with { Finished = false };
+            }
+            else if (type == "game-!ended-round" && Round is null && Game?.Id == actorId
+                && lastClosedRound is { } ended && ended.Id == targetId)
+            {
+                Round = ended with { Phase = ended.WinnerTeamId is null ? GridRoundPhase.Live : GridRoundPhase.PostRound };
             }
 
             if (Game is not { } game)
@@ -160,6 +237,7 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
                 Round = type switch
                 {
                     "round-ended-freezetime" when actorId == round.Id => round with { Phase = GridRoundPhase.Live },
+                    "round-!ended-freezetime" when actorId == round.Id => round with { Phase = GridRoundPhase.FreezeTime },
                     "team-won-round" when targetId == round.Id => round with
                     {
                         Phase = GridRoundPhase.PostRound,
@@ -167,12 +245,19 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
                     },
                     "game-ended-round" when actorId == game.Id && targetId == round.Id =>
                         round with { Phase = GridRoundPhase.Finished },
+                    "team-!won-round" when targetId == round.Id =>
+                        round with { Phase = GridRoundPhase.Live, WinnerTeamId = null },
                     "player-completed-plantBomb" or "team-completed-plantBomb" when round.Spike == GridSpikeStatus.NotPlanted =>
                         round with { Spike = GridSpikeStatus.Planted },
                     "player-completed-defuseBomb" or "team-completed-defuseBomb" when round.Spike != GridSpikeStatus.Exploded =>
                         round with { Spike = GridSpikeStatus.Defused },
                     "player-completed-explodeBomb" or "team-completed-explodeBomb" when round.Spike != GridSpikeStatus.Defused =>
                         round with { Spike = GridSpikeStatus.Exploded },
+                    "player-!completed-plantBomb" or "team-!completed-plantBomb" =>
+                        round with { Spike = GridSpikeStatus.NotPlanted },
+                    "player-!completed-defuseBomb" or "team-!completed-defuseBomb"
+                        or "player-!completed-explodeBomb" or "team-!completed-explodeBomb" =>
+                        round with { Spike = GridSpikeStatus.Planted },
                     _ => round
                 };
 
@@ -202,12 +287,15 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
 
         public void CloseEndedScopes(string type, string? targetId)
         {
-            if (type == "game-ended-round" && Round is { Phase: GridRoundPhase.Finished } round && targetId == round.Id)
+            if (Round is { } round && targetId == round.Id
+                && (type == "game-!started-round" || (type == "game-ended-round" && round.Phase == GridRoundPhase.Finished)))
             {
+                lastClosedRound = type == "game-ended-round" ? round : null;
                 Round = null;
             }
-            if (type == "series-ended-game" && Game is { } game && targetId == game.Id)
+            if (type is "series-ended-game" or "series-!started-game" && Game is { } game && targetId == game.Id)
             {
+                lastClosedGame = type == "series-ended-game" ? game : null;
                 Round = null;
                 Game = null;
             }
@@ -278,7 +366,12 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
         }
         if (Text(entity, "type") == "player")
         {
-            game = MergePlayer(game, id, Text(state, "teamId"), gameState, cursor, name);
+            var teamId = Text(state, "teamId") ?? (id is null ? null : game.Players.GetValueOrDefault(id)?.TeamId);
+            if (teamId is not null && Text(state, "side") is { } side)
+            {
+                game = MergeGameTeam(game, teamId, default, cursor, side: side);
+            }
+            game = MergePlayer(game, id, teamId, gameState, cursor, name);
             return MergePlayer(game, id, null, Property(state, "round"), cursor);
         }
         return game;
@@ -324,10 +417,13 @@ internal sealed class GridMatchReconstructor(GridJsonlReader reader)
 
         var player = game.Players.GetValueOrDefault(id) ?? new(id);
         var lastPosition = player.LastKnownPosition;
-        if (Position(state) is { } position
-            && (lastPosition is null || lastPosition.X != position.X || lastPosition.Y != position.Y))
+        var position = Property(state, "position");
+        var x = Number(position, "x") ?? lastPosition?.X;
+        var y = Number(position, "y") ?? lastPosition?.Y;
+        if (x is { } nextX && y is { } nextY
+            && (lastPosition is null || lastPosition.X != nextX || lastPosition.Y != nextY))
         {
-            lastPosition = new(position.X, position.Y, cursor);
+            lastPosition = new(nextX, nextY, cursor);
         }
         return game with
         {

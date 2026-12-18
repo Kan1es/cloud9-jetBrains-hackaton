@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Cloud9.Grid;
 
-internal readonly record struct GridEventCursor(long SequenceNumber, int EventIndex, DateTimeOffset OccurredAt);
+internal readonly record struct GridEventCursor(long SequenceNumber, int EventIndex, DateTimeOffset OccurredAt, int Session = 1);
 
 internal sealed record GridMatchState(
     string SeriesId,
@@ -14,7 +14,11 @@ internal sealed record GridMatchState(
     string? ActorId,
     string? TargetId,
     GridGameState? Game,
-    GridRoundState? Round);
+    GridRoundState? Round,
+    string? ReversedEventId,
+    GridSessionResult? SessionResult);
+
+internal sealed record GridSessionResult(bool? Valid, bool Finished, bool FeedEnded, IReadOnlyList<string> Warnings);
 
 internal sealed record GridGameState(string Id)
 {
