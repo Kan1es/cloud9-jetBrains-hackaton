@@ -1,8 +1,16 @@
 @using Cloud9.Components.AbilityMarkers
+@using Cloud9.Components.Heatmap
 @using System.Globalization
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
+@{
+    var casts = VisibleLayers.SelectMany(layer => layer.Events)
+        .Where(item => item.Kind == TacticalMapMarkerKind.AbilityCast && item.Position is not null)
+        .Select(item => item.Position!)
+        .ToArray();
+    var densityVisible = _density && casts.Length > 0;
+}
 <section class="tactical-map" aria-label="@Title" @ref="_map">
     <header class="tactical-map-header">
         <h2>@Title</h2>
@@ -11,6 +19,20 @@
             <p>@MapLabel</p>
         }
     </header>
+
+    @if (casts.Length > 0)
+    {
+        <div class="density-controls">
+            <label><input type="checkbox" @bind="_density" /> Cast density</label>
+            @if (densityVisible)
+            {
+                <label><input type="checkbox" @bind="_points" /> Show cast points</label>
+                <span class="density-scale" aria-label="Relative density from zero to peak">
+                    0% <span></span> 100% peak
+                </span>
+            }
+        </div>
+    }
 
     <div class="tactical-map-workspace">
         <div class="tactical-map-board">
@@ -45,6 +67,11 @@
                                 @MapArtwork
                             }
                         </div>
+
+                        @if (densityVisible)
+                        {
+                            <CastHeatmap Points="casts" AspectRatio="AspectRatio" />
+                        }
 
                         <svg class="tactical-map-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                             <defs>
@@ -112,7 +139,7 @@
                         {
                             @foreach (var item in layer.Events)
                             {
-                                @if (item.Position is { } position)
+                                @if (item.Position is { } position && (!densityVisible || _points || item.Kind != TacticalMapMarkerKind.AbilityCast))
                                 {
                                     var isItemSelected = IsSelected(item);
                                     <button @key="item.Id" type="button" class="tactical-map-marker"
@@ -299,6 +326,8 @@
     private string? _selectedEventId;
     private string? _pendingRevealEventId;
     private bool _initializedSelection;
+    private bool _density;
+    private bool _points = true;
     private bool _disposed;
 
     private IEnumerable<TacticalMapLayer> VisibleLayers => Layers.Where(layer => !_hiddenLayers.Contains(layer.Id));
