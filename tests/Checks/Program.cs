@@ -29,3 +29,16 @@ Check(StrategyRules.Classify(new("B", 30000, [new("p","b-main",21000), new("q","
     == Pattern.Split, "Two lanes");
 Check(StrategyRules.Classify(new("B", 30000, [new("p","b-main",21000), new("p","b-market",25000)]))
     == Pattern.Unknown, "One player cannot split");
+
+var clock = new Cloud9.Components.Replay.ReplayClock([0, 1000, 3000]);
+clock.Seek(-2);
+clock.Next();
+Check(clock.Time == 1000, "seek to next marker");
+clock.Speed = 2;
+clock.Advance(100);
+Check(clock.Time == 1200, "double speed");
+clock.Previous();
+Check(clock.Time == 1000, "previous event");
+clock.Advance(5000);
+clock.Next();
+Check(clock.Time == 3000, "stop at end");
