@@ -91,6 +91,7 @@
         <Cloud9.Components.Filters.SavedFilters Scope="scouting" Values="@(new[] {_perspective, _priorityFilter?.ToString() ?? "All", _showCallouts.ToString()})"
             Valid="ValidPreset" Apply="Restore" />
     </div>
+    <Cloud9.Components.Pages.TeamComparison Priority="@(_priorityFilter?.ToString())" />
     <Cloud9.Components.GamePlan.GamePlan @ref="_plan" />
     <div class="scouting-workspace">
         <div class="scouting-map-pane">

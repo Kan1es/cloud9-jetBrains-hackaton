@@ -1,0 +1,28 @@
+@using Cloud9.Scouting
+<details class="strat-glass pa-4">
+    <summary>Compare teams · Ascent defense</summary>
+    <p>Demo · Both teams use the same eligibility rules. Each bar shows rounds with the pattern divided by eligible rounds.</p>
+    @foreach (var finding in Opponent.Findings.Where(f => Priority == null || f.Priority.ToString() == Priority))
+    {
+        var other = Own.Findings.FirstOrDefault(f => f.Title == finding.Title);
+        <h3 class="mt-4">@finding.Title</h3>
+        @if (other is null || other.Frequency.Total != finding.Frequency.Total || finding.Frequency.Total == 0)
+        {
+            <p>Comparable sample unavailable.</p>
+        }
+        else
+        {
+            @foreach (var (team, sample) in new[] { (Opponent.Opponent, finding.Frequency), (Own.Opponent, other.Frequency) })
+            {
+                <label class="d-block">@team · @sample.Count / @sample.Total · @sample.Percentage
+                    <progress max="@sample.Total" value="@sample.Count"></progress>
+                </label>
+            }
+        }
+    }
+</details>
+@code {
+    [Parameter] public string? Priority { get; set; }
+    private static OpponentScoutingReport Opponent => DemoScouting.Get(false);
+    private static OpponentScoutingReport Own => DemoScouting.Get(true);
+}
