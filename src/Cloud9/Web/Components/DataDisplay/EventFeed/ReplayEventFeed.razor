@@ -1,0 +1,68 @@
+@namespace Cloud9.Web.Components.DataDisplay.EventFeed
+@using Microsoft.AspNetCore.Components.Web
+@using System.Globalization
+
+<section class="event-feed" aria-label="@Label">
+    @if (Events.Count == 0)
+    {
+        <p class="empty">@EmptyText</p>
+    }
+    else
+    {
+        <ol>
+            @foreach (var entry in orderedEvents)
+            {
+                <li>
+                    @if (entry.SeekTimeMs is { } time)
+                    {
+                        var timestamp = FormatTime(time);
+                        <button type="button" class="timestamp" disabled="@(!OnSeek.HasDelegate)"
+                                aria-label="@($"Seek to {timestamp}, {entry.Description}")"
+                                @onclick="() => SeekAsync(entry)">@timestamp</button>
+                    }
+                    else
+                    {
+                        <span class="timestamp missing" aria-label="Time unavailable">—</span>
+                    }
+                    <span class="kind">@KindLabel(entry.Kind)</span>
+                    <span class="description">@entry.Description</span>
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<ReplayFeedEvent> orderedEvents = [];
+
+    [Parameter] public IReadOnlyList<ReplayFeedEvent> Events { get; set; } = [];
+    [Parameter] public EventCallback<long> OnSeek { get; set; }
+    [Parameter] public string Label { get; set; } = "Replay events";
+    [Parameter] public string EmptyText { get; set; } = "No replay events";
+
+    protected override void OnParametersSet()
+    {
+        orderedEvents = [.. Events.OrderBy(entry => entry.SeekTimeMs is null)
+            .ThenBy(entry => entry.SeekTimeMs)
+            .ThenBy(entry => entry.SequenceNumber)
+            .ThenBy(entry => entry.EventIndex)];
+    }
+
+    internal Task SeekAsync(ReplayFeedEvent entry) => entry.SeekTimeMs is { } time && OnSeek.HasDelegate
+        ? OnSeek.InvokeAsync(time) : Task.CompletedTask;
+
+    private static string FormatTime(long milliseconds)
+    {
+        var minutes = milliseconds / 60000;
+        var seconds = milliseconds / 1000 % 60;
+        return string.Create(CultureInfo.InvariantCulture, $"{minutes}:{seconds:00}");
+    }
+
+    private static string KindLabel(ReplayFeedEventKind kind) => kind switch
+    {
+        ReplayFeedEventKind.Kill => "Kill",
+        ReplayFeedEventKind.Ability => "Ability",
+        ReplayFeedEventKind.Spike => "Spike",
+        _ => "Event"
+    };
+}
