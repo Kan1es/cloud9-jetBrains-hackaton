@@ -1,6 +1,11 @@
 @page "/utility-placement"
+@using Cloud9.Analytics.Utility.Queries
 @using Cloud9.Components.Maps
+@using Cloud9.Ingestion.Abilities
+@using DuckDB.NET.Data
 @inject IWebHostEnvironment Environment
+@inject UtilityQueryService Queries
+@implements IDisposable
 @attribute [StreamRendering]
 
 <PageTitle>Utility Intelligence | STRAT//IQ</PageTitle>
@@ -8,22 +13,29 @@
 <div class="utility">
     <header>
         <div>
-            <small>ASCENT · DEMO DATA</small>
+            <small>@(_casts is null ? "ASCENT" : _demo ? "ASCENT · DEMO DATA" : "ASCENT · GRID DATA")</small>
             <MudText Typo="Typo.h4" HtmlTag="h1">Utility Intelligence</MudText>
         </div>
-        <button type="button" @onclick="Reset" disabled="@(!_filters.Any(f => f.Value.Length > 0))">Reset filters</button>
+        <div class="utility-actions">
+            <button type="button" @onclick="LoadAsync" disabled="@_loading">Reload casts</button>
+            <button type="button" @onclick="Reset" disabled="@(_loading || !_filters.Any(f => f.Value.Length > 0))">Reset filters</button>
+        </div>
     </header>
 
     @if (_failed)
     {
         <div role="alert">Couldn’t load utility data. <button @onclick="LoadAsync">Retry</button></div>
     }
-    else if (_casts is null)
+    else if (_loading || _casts is null)
     {
         <div role="status">Loading ability casts…</div>
     }
     else
     {
+        @if (_hasMore)
+        {
+            <p class="utility-coverage">Showing up to @CastLimit recent casts with coordinates. Filters apply to this selection.</p>
+        }
         <div class="filters" role="group" aria-label="Filter ability casts">
             @foreach (var filter in _filters)
             {
@@ -56,7 +68,11 @@
 </div>
 
 @code {
-    private sealed record Filter(string Label, Func<UtilityCast, string> Read)
+    private const int CastLimit = 500;
+    private static ValorantMapDefinition Map => ValorantMapCatalog.Ascent;
+    private readonly CancellationTokenSource _lifetime = new();
+
+    private sealed record Filter(string Label, Func<MapCast, string> Read)
     {
         public string Value { get; set; } = "";
     }
@@ -67,39 +83,67 @@
         new("Ability", c => c.Ability),
         new("Side", c => c.Side),
         new("Player", c => c.Player),
-        new("Round time", c => c.Seconds switch { < 20 => "00–19 s", < 40 => "20–39 s", < 60 => "40–59 s", _ => "60+ s" }),
+        new("Round time", c => c.TimeMs switch
+        {
+            null => "Unknown", < 0 => "Buy phase", < 20_000 => "00–19 s",
+            < 40_000 => "20–39 s", < 60_000 => "40–59 s", _ => "60+ s"
+        }),
         new("Quality", c => c.Quality)
     ];
 
-    private UtilityCast[]? _casts;
+    private MapCast[]? _casts;
     private TacticalMapEvent[] _events = [];
     private TacticalMapLayer[] _layers = [];
     private bool _failed;
+    private bool _loading;
+    private bool _demo;
+    private bool _hasMore;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         _failed = false;
+        _loading = true;
+        var token = _lifetime.Token;
         try
         {
-            _casts = await MockUtilityApi.GetCastsAsync(Environment.WebRootPath);
+            var imported = await Task.Run(() => Queries.ListCasts(new() { Map = Map.Id, HasPosition = true },
+                CastLimit, 0, requireRound: false, token), token);
+            _hasMore = imported.HasMore;
+            _demo = imported.Items.Count == 0;
+            _casts = _demo
+                ? (await MockUtilityApi.GetCastsAsync(Environment.WebRootPath, token)).Select(cast => new MapCast(
+                    cast.Id, cast.Agent, cast.Ability, cast.Side, cast.Player, cast.Round, cast.Seconds * 1000L,
+                    cast.Quality, new(cast.X, cast.Y, cast.Quality != "ok"), null, null)).ToArray()
+                : imported.Items.Select(Project).OfType<MapCast>().ToArray();
+            foreach (var filter in _filters)
+            {
+                if (!_casts.Any(cast => filter.Read(cast) == filter.Value)) filter.Value = "";
+            }
             ApplyFilters();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or DuckDBException)
         {
             _failed = true;
+        }
+        finally
+        {
+            _loading = false;
         }
     }
 
     private void ApplyFilters()
     {
         _events = _casts!.Where(c => _filters.All(f => f.Value.Length == 0 || f.Read(c) == f.Value))
-            .OrderBy(c => c.Seconds)
+            .OrderBy(c => c.TimeMs)
             .Select(c => new TacticalMapEvent(c.Id, $"{c.Agent} · {c.Ability}",
-                $"{c.Player} · {c.Side} · {TimeSpan.FromSeconds(c.Seconds):m\\:ss}",
-                $"Round {c.Round} · Quality: {c.Quality}", new(c.X, c.Y, c.Quality != "ok"),
-                TacticalMapMarkerKind.AbilityCast, c.Agent, c.Ability))
+                $"{c.Player} · {c.Side} · {FormatTime(c.TimeMs)}",
+                $"Round {c.Round?.ToString() ?? "unknown"} · Quality: {c.Quality}", c.Position,
+                TacticalMapMarkerKind.AbilityCast, c.Agent, c.Ability, c.World, CastHeadingDegrees: c.Heading))
             .ToArray();
         _layers = [new("ability-casts", "Ability casts", _events, TacticalMapMarkerKind.AbilityCast)];
     }
@@ -112,4 +156,33 @@
         }
         ApplyFilters();
     }
+
+    private static MapCast? Project(UtilityCast cast)
+    {
+        if (cast.Position is not { } coordinate
+            || !Map.TryWorldToNormalized(coordinate.X, coordinate.Y, cast.IsEstimatedPosition, out var position))
+        {
+            return null;
+        }
+
+        var world = new ValorantWorldPosition(coordinate.X, coordinate.Y);
+        var side = cast.Side?.ToLowerInvariant() switch { "attacker" => "Attack", "defender" => "Defense", _ => "Unknown" };
+        var heading = cast.View is { } view ? Map.ProjectHeading(world, view.X, view.Y) : null;
+        return new($"{cast.SeriesId}/{cast.Session}/{cast.GameId}/{cast.Id}", cast.Agent ?? "Unknown",
+            cast.AbilityName ?? cast.AbilityId ?? "Unknown", side, cast.PlayerName ?? cast.PlayerId ?? "Unknown",
+            cast.RoundNumber, cast.RoundTimeMs, cast.Quality, position!, world, heading);
+    }
+
+    private static string FormatTime(long? timeMs) => timeMs is { } time
+        ? $"{(time < 0 ? "−" : "")}{TimeSpan.FromMilliseconds(time).Duration():m\\:ss}"
+        : "Time unknown";
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record MapCast(string Id, string Agent, string Ability, string Side, string Player,
+        int? Round, long? TimeMs, string Quality, TacticalMapPosition Position, ValorantWorldPosition? World, double? Heading);
 }

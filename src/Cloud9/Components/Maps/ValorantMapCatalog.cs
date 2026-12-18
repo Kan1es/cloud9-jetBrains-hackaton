@@ -52,6 +52,19 @@ public sealed record ValorantMapDefinition(
     public TacticalMapPosition WorldToNormalized(ValorantWorldPosition world, bool isEstimated = false) =>
         WorldToNormalized(world.X, world.Y, isEstimated);
 
+    public double? ProjectHeading(ValorantWorldPosition origin, double directionX, double directionY)
+    {
+        if (!double.IsFinite(directionX) || !double.IsFinite(directionY) || (directionX == 0 && directionY == 0))
+        {
+            return null;
+        }
+
+        var start = WorldToNormalized(origin);
+        var end = WorldToNormalized(origin.X + directionX, origin.Y + directionY);
+        var degrees = Math.Atan2((end.X - start.X) * AspectRatio, start.Y - end.Y) * 180 / Math.PI;
+        return (degrees + 360) % 360;
+    }
+
     public bool TryWorldToNormalized(double worldX, double worldY, bool isEstimated, out TacticalMapPosition? position)
     {
         if (!double.IsFinite(worldX) || !double.IsFinite(worldY))

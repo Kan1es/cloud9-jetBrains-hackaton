@@ -36,17 +36,7 @@ internal static class MockScoutingMap
             linkedEventId,
             areaRadius,
             path,
-            aim is { } vector ? ProjectHeading(world, vector) : null);
-
-    private static double? ProjectHeading(ValorantWorldPosition origin, (double X, double Y) aim)
-    {
-        if (aim == (0, 0)) return null;
-
-        var start = Map.WorldToNormalized(origin);
-        var end = Map.WorldToNormalized(origin.X + aim.X, origin.Y + aim.Y);
-        var degrees = Math.Atan2((end.X - start.X) * Map.AspectRatio, start.Y - end.Y) * 180 / Math.PI;
-        return (degrees + 360) % 360;
-    }
+            aim is { } vector ? Map.ProjectHeading(world, vector.X, vector.Y) : null);
 
     public static IReadOnlyList<TacticalMapLayer> Layers { get; } =
     [

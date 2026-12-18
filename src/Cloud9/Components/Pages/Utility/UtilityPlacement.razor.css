@@ -19,6 +19,17 @@ small {
     letter-spacing: .08em;
 }
 
+.utility-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.utility-coverage {
+    margin: 0;
+    color: var(--strat-color-text-muted);
+}
+
 .filters, [role="status"], [role="alert"] {
     padding: 16px;
     background: var(--strat-color-surface);
