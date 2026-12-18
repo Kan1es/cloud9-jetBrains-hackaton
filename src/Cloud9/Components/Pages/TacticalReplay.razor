@@ -50,7 +50,7 @@
         @foreach (var entry in _bookmarks)
         {
             <div class="analysis-tools">
-                <a href="@entry.Url">@entry.Series · R@entry.Round · @entry.Time ms</a>
+                <a href="@entry.Url">@entry.Series · R@(entry.Round) · @entry.Time ms</a>
                 <button @onclick="() => Remove(entry)">Remove bookmark</button>
             </div>
         }
