@@ -1,0 +1,6 @@
+summary { cursor: pointer; font-weight: 600; }
+.board { position: relative; aspect-ratio: 1; cursor: crosshair; }
+.board ::deep * { pointer-events: none; }
+svg { position: absolute; inset: 0; width: 100%; }
+label, p { margin-block: 14px; }
+textarea { width: 100%; }

@@ -1,0 +1,105 @@
+@using Cloud9.Components.Maps
+@using System.Text.Json
+@inject IJSRuntime JS
+<details>
+    <summary>Ascent zone editor</summary>
+    <p>Click the map to add vertices or edit world coordinates in JSON.</p>
+    <div class="analysis-grid">
+        <div class="board" @ref="_board" @onclick="AddPoint">
+            <ValorantMapArtwork Map="Map" ShowCallouts="false" />
+            <svg viewBox="0 0 1000 1000">
+                <polygon points="@Points" fill="#00a5e644" stroke="#00bcff" stroke-width="4" />
+                @foreach (var point in Screen)
+                {
+                    <circle cx="@point.X" cy="@point.Y" r="9" fill="#ffce63" />
+                }
+            </svg>
+        </div>
+        <div>
+            <label>Zone ID <input @bind="_id" /></label>
+            <div class="analysis-tools">
+                <button disabled="@(_vertices.Count == 0)" @onclick="Undo">Undo</button>
+                <button @onclick="Export">Export JSON</button>
+                <button @onclick="Import">Import JSON</button>
+            </div>
+            <label>Map zone JSON<textarea rows="10" @bind="_json"></textarea></label>
+            <p role="status">@_message</p>
+        </div>
+    </div>
+</details>
+@code {
+    private static readonly ValorantMapDefinition Map = ValorantMapCatalog.Ascent;
+    private ElementReference _board;
+    private string _id = "site-a", _json = "", _message = "";
+    private List<Vertex> _vertices = [];
+    private record Vertex([property: System.Text.Json.Serialization.JsonRequired] double X,
+                          [property: System.Text.Json.Serialization.JsonRequired] double Y);
+    private record Zone(string Map, string Id, List<Vertex> Vertices);
+    private IEnumerable<(int X, int Y)> Screen => _vertices.Select(v => Map.WorldToNormalized(v.X, v.Y))
+        .Select(p => ((int)(1000 * p.X), (int)(1000 * p.Y)));
+    private string Points => string.Join(" ", Screen.Select(p => $"{p.X},{p.Y}"));
+
+    private async Task AddPoint(MouseEventArgs e)
+    {
+        await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/ZoneEditor/ZoneEditor.razor.js");
+        var size = await module.InvokeAsync<double>("width", _board);
+        var world = Map.NormalizedToWorld(e.OffsetX / size, e.OffsetY / size);
+        _vertices.Add(new(world.WorldX, world.WorldY));
+        _message = "";
+    }
+
+    private void Undo()
+    {
+        if (_vertices.Count > 0) _vertices.RemoveAt(_vertices.Count - 1);
+        _message = "";
+    }
+
+    private void Export()
+    {
+        if (!Valid(new(Map.Id, _id, _vertices))) return;
+        _json = JsonSerializer.Serialize(new Zone(Map.Id, _id, _vertices), JsonSerializerOptions.Web);
+        _message = "Zone ready to copy.";
+    }
+
+    private void Import()
+    {
+        try
+        {
+            var zone = JsonSerializer.Deserialize<Zone>(_json, JsonSerializerOptions.Web);
+            if (!Valid(zone)) return;
+            _vertices = zone!.Vertices;
+            _id = zone.Id;
+            _message = "Zone imported.";
+        }
+        catch (JsonException) { _message = "Invalid zone JSON."; }
+    }
+
+    private bool Valid(Zone? zone)
+    {
+        _message = "Use an Ascent zone ID and 3–256 distinct map points forming a simple polygon.";
+        if (zone?.Map != Map.Id || string.IsNullOrWhiteSpace(zone.Id)
+            || zone.Vertices is not { Count: >= 3 and <= 256 } points
+            || points.Any(v => v is null || !Map.TryWorldToNormalized(v.X, v.Y, false, out _))
+            || points.Distinct().Count() != points.Count) return false;
+
+        static double Cross(Vertex a, Vertex b, Vertex c) =>
+            (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+        static bool Overlap(double a, double b, double c, double d) =>
+            Math.Max(Math.Min(a,b), Math.Min(c,d)) <= Math.Min(Math.Max(a,b), Math.Max(c,d));
+        for (int i = 0; i < points.Count; i++)
+        {
+            var a = points[i];
+            var b = points[(i + 1) % points.Count];
+            if (Math.Abs(Cross(a, b, points[(i + 2) % points.Count])) < 1e-7) return false;
+            for (int j = i + 2; j < points.Count; j++)
+            {
+                if (i == 0 && j == points.Count - 1) continue;
+                var c = points[j];
+                var d = points[(j + 1) % points.Count];
+                if (Overlap(a.X,b.X,c.X,d.X) && Overlap(a.Y,b.Y,c.Y,d.Y)
+                    && Cross(a,b,c) * Cross(a,b,d) <= 0 && Cross(c,d,a) * Cross(c,d,b) <= 0) return false;
+            }
+        }
+        return true;
+    }
+}
