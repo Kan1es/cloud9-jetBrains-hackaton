@@ -1,0 +1,18 @@
+<MudIcon Icon="@Icon" Style="width: 14px; height: 14px" />
+
+@code {
+    [Parameter] public string? Ability { get; set; }
+
+    private string Icon => Ability switch
+    {
+        "Nanoswarm" => Icons.Material.Filled.Grain,
+        "Dark Cover" => Icons.Material.Filled.Cloud,
+        "Recon Bolt" => Icons.Material.Filled.Radar,
+        "Shock Bolt" => Icons.Material.Filled.Bolt,
+        "Trapwire" => Icons.Material.Filled.LinearScale,
+        "Spycam" => Icons.Material.Filled.Videocam,
+        "Alarmbot" => Icons.Material.Filled.Sensors,
+        "Paranoia" => Icons.Material.Filled.VisibilityOff,
+        _ => Icons.Material.Filled.Adjust
+    };
+}

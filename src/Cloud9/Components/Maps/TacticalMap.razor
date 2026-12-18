@@ -1,3 +1,4 @@
+@using Cloud9.Components.AbilityMarkers
 @using System.Globalization
 @implements IAsyncDisposable
 @inject IJSRuntime JS
@@ -118,9 +119,14 @@
                                         {
                                             <span class="tactical-map-pulse" aria-hidden="true"></span>
                                         }
+                                        @if (item.Kind == TacticalMapMarkerKind.AbilityCast && item.CastHeadingDegrees is { } heading)
+                                        {
+                                            <span class="cast-heading" aria-hidden="true"
+                                                  style="@FormattableString.Invariant($"rotate: {heading}deg")"></span>
+                                        }
                                         <span class="tactical-map-pin-label" aria-hidden="true">@MarkerShortLabel(item)</span>
                                         <span class="tactical-map-pin" aria-hidden="true">
-                                            @RenderMarkerIcon(item.Kind)
+                                            @EventIcon(item)
                                         </span>
                                     </button>
                                 }
@@ -134,12 +140,16 @@
             <ul class="tactical-map-legend" aria-label="Map icon legend">
                 <li data-source="Measured" data-layer="ability-casts">
                     <span class="tactical-map-legend-icon" aria-hidden="true">@RenderMarkerIcon(TacticalMapMarkerKind.AbilityCast)</span>
-                    <span>Ability cast (Measured)</span>
+                    <span>Cast · Measured</span>
                 </li>
                 <li data-source="Estimated" data-layer="ability-placements">
                     <span class="tactical-map-legend-icon" aria-hidden="true">@RenderMarkerIcon(TacticalMapMarkerKind.AbilityPlacement)</span>
-                    <span>Ability zone (Estimated)</span>
+                    <span>Placement · Estimated</span>
                 </li>
+                @if (VisibleLayers.SelectMany(layer => layer.Events).Any(e => e.Position != null && e.CastHeadingDegrees != null))
+                {
+                    <li><span aria-hidden="true">▲</span> Cast direction</li>
+                }
                 <li data-source="Measured" data-layer="operator">
                     <span class="tactical-map-legend-icon" aria-hidden="true">@RenderMarkerIcon(TacticalMapMarkerKind.Operator)</span>
                     <span>Operator</span>
@@ -196,7 +206,12 @@
 
                         @if (selected.WorldPosition is { } world && selected.Position is { } norm)
                         {
-                            <p class="tactical-map-coords strat-number">GRID @world.FormatCoordinates() · Map @FormatNormalized(norm)</p>
+                            <p class="tactical-map-coords strat-number">GRID @world.FormatCoordinates() · Z @(world.Z?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—") · Map @FormatNormalized(norm)</p>
+                        }
+
+                        @if (selected.Kind == TacticalMapMarkerKind.AbilityCast && selected.CastHeadingDegrees is { } angle)
+                        {
+                            <p class="tactical-map-meta">Cast direction · @(Math.Round(angle) % 360)° clockwise from map top</p>
                         }
 
                         <p>@selected.Detail</p>
@@ -228,7 +243,7 @@
                                     <button type="button" data-layer="@layer.Id" data-kind="@item.Kind" data-source="@PositionSourceKind(item)"
                                             aria-pressed="@Pressed(IsSelected(item))" @onclick="() => SelectEventAsync(item)">
                                         <span class="tactical-map-pin tactical-map-pin-list" aria-hidden="true">
-                                            @RenderMarkerIcon(item.Kind)
+                                            @EventIcon(item)
                                         </span>
                                         <span>
                                             <strong>@item.Title</strong>
@@ -439,6 +454,11 @@
         ({ Length: > 0 } agent, _, _) => $"{agent} · {item.Title}",
         _ => item.Title
     };
+
+    private static RenderFragment EventIcon(TacticalMapEvent item) =>
+        item.Kind is TacticalMapMarkerKind.AbilityCast or TacticalMapMarkerKind.AbilityPlacement
+            ? @<AbilityIcon Ability="@item.Ability" />
+            : RenderMarkerIcon(item.Kind);
 
     private static RenderFragment RenderMarkerIcon(TacticalMapMarkerKind kind) => kind switch
     {
