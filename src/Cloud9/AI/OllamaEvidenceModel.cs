@@ -12,29 +12,6 @@ internal sealed class LocalScoutingOptions
 
 internal sealed class OllamaEvidenceModel(HttpClient http, IOptions<LocalScoutingOptions> options)
 {
-    private static readonly JsonElement Format = JsonSerializer.Deserialize<JsonElement>("""
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["order"],
-          "properties": {
-            "order": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["id", "evidenceIds", "supportingRounds"],
-                "properties": {
-                  "id": { "type": "string" },
-                  "evidenceIds": { "type": "array", "items": { "type": "string" } },
-                  "supportingRounds": { "type": "integer", "minimum": 1 }
-                }
-              }
-            }
-          }
-        }
-        """);
-
     public async Task<string?> RankAsync(IReadOnlyList<EvidenceCandidate> candidates, CancellationToken token)
     {
         if (options.Value.Model is not { } model || string.IsNullOrWhiteSpace(model))
@@ -45,12 +22,12 @@ internal sealed class OllamaEvidenceModel(HttpClient http, IOptions<LocalScoutin
         {
             model,
             stream = false,
-            format = Format,
+            format = CreateFormat(candidates),
             options = new { temperature = 0 },
             messages = new[]
             {
                 new { role = "system", content = "Prioritize the supplied VALORANT scouting recommendations by usefulness. "
-                    + "Return every id exactly once in priority order. Copy its evidenceIds and supportingRounds exactly." },
+                    + "Include each recommendation once in priority order. Copy its evidenceIds and supportingRounds exactly." },
                 new { role = "user", content = JsonSerializer.Serialize(candidates, JsonSerializerOptions.Web) }
             }
         }, token);
@@ -58,6 +35,43 @@ internal sealed class OllamaEvidenceModel(HttpClient http, IOptions<LocalScoutin
         var result = await response.Content.ReadFromJsonAsync<ChatResponse>(cancellationToken: token);
         return result is { Done: true } ? result.Message?.Content : null;
     }
+
+    private static object CreateFormat(IReadOnlyList<EvidenceCandidate> candidates) => new
+    {
+        type = "object",
+        additionalProperties = false,
+        required = new[] { "order" },
+        properties = new
+        {
+            order = new
+            {
+                type = "array",
+                minItems = candidates.Count,
+                maxItems = candidates.Count,
+                items = new
+                {
+                    anyOf = candidates.Select(candidate => new
+                    {
+                        type = "object",
+                        additionalProperties = false,
+                        required = new[] { "id", "evidenceIds", "supportingRounds" },
+                        properties = new
+                        {
+                            id = new { @const = candidate.Id },
+                            evidenceIds = new
+                            {
+                                type = "array",
+                                minItems = candidate.EvidenceIds.Count,
+                                maxItems = candidate.EvidenceIds.Count,
+                                items = new { @enum = candidate.EvidenceIds }
+                            },
+                            supportingRounds = new { @const = candidate.SupportingRounds }
+                        }
+                    })
+                }
+            }
+        }
+    };
 
     private sealed record ChatResponse(bool Done, ChatMessage? Message);
     private sealed record ChatMessage(string? Content);

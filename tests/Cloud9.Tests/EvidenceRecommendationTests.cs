@@ -11,6 +11,26 @@ namespace Cloud9.Tests;
 
 public sealed class EvidenceRecommendationTests
 {
+    [LocalOllamaFact]
+    public async Task ValidatesRealLocalModelAndFallsBackForUnavailableModel()
+    {
+        var report = Report();
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+        {
+            BaseAddress = new Uri("http://127.0.0.1:11434/"),
+            Timeout = TimeSpan.FromSeconds(10),
+            MaxResponseContentBufferSize = 32 * 1024
+        };
+        var model = Environment.GetEnvironmentVariable(LocalOllamaFactAttribute.ModelVariable);
+        var result = await Service(http, model).PrioritizeAsync(report, default);
+        Assert.NotSame(report, result);
+        Assert.Equal(report.Recommendations.OrderBy(item => item.Text), result.Recommendations.OrderBy(item => item.Text));
+
+        var fallback = await Service(http, "cloud9-missing-test-model-" + Guid.NewGuid().ToString("N"))
+            .PrioritizeAsync(report, default);
+        Assert.Same(report, fallback);
+    }
+
     [Fact]
     public async Task ReordersOnlyVerifiedRecommendationsUsingStructuredLocalResponse()
     {
@@ -75,10 +95,31 @@ public sealed class EvidenceRecommendationTests
             var body = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken: token);
             Assert.Equal("test-local", body.GetProperty("model").GetString());
             Assert.False(body.GetProperty("stream").GetBoolean());
-            Assert.Equal("object", body.GetProperty("format").GetProperty("type").GetString());
+            var schema = body.GetProperty("format");
+            Assert.Equal("object", schema.GetProperty("type").GetString());
+            var order = schema.GetProperty("properties").GetProperty("order");
+            Assert.Equal(2, order.GetProperty("minItems").GetInt32());
+            Assert.Equal(2, order.GetProperty("maxItems").GetInt32());
+            var first = order.GetProperty("items").GetProperty("anyOf")[0].GetProperty("properties");
+            Assert.Equal("r1", first.GetProperty("id").GetProperty("const").GetString());
+            Assert.Equal(1, first.GetProperty("supportingRounds").GetProperty("const").GetInt32());
+            Assert.Equal("/first", first.GetProperty("evidenceIds").GetProperty("items").GetProperty("enum")[0].GetString());
             return content is null
                 ? new(HttpStatusCode.ServiceUnavailable)
                 : new(HttpStatusCode.OK) { Content = JsonContent.Create(new { done = true, message = new { content } }) };
+        }
+    }
+}
+
+public sealed class LocalOllamaFactAttribute : FactAttribute
+{
+    internal const string ModelVariable = "CLOUD9_TEST_OLLAMA_MODEL";
+
+    public LocalOllamaFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ModelVariable)))
+        {
+            Skip = $"Set {ModelVariable} to a model available on local Ollama.";
         }
     }
 }

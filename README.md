@@ -121,6 +121,8 @@ dotnet run --project src/Cloud9/Cloud9.csproj --configuration Release --no-launc
 
 Чтобы отчёт учитывал порядок от локальной модели, запустите Ollama на `127.0.0.1:11434` и передайте имя установленной модели в `ScoutingAI__Model`. Модель получает список рекомендаций и ссылок из отчёта. Сервер принимает только порядок, в котором каждая рекомендация появляется один раз и сохраняет свои ссылки на события. При отключённой модели, ошибке или ответе с неизвестными значениями API возвращает исходный порядок правил. [Структурированные ответы Ollama](https://docs.ollama.com/capabilities/structured-outputs)
 
+Для проверки с запущенной моделью задайте `CLOUD9_TEST_OLLAMA_MODEL` и выполните `dotnet test Cloud9.slnx -c Release --filter FullyQualifiedName~ValidatesRealLocalModel`. Тест проверяет принятый ответ модели и возврат к правилам при обращении к недоступной модели. По умолчанию тест пропускается.
+
 ## Utility Intelligence API
 
 Импортируйте серию с помощью её GRID ID. Команда берёт поток из `Grid:DataPath` и использует Ability Supplement из `val-ability-supplements` или ранее импортированное дополнение. Для перехода к исходным раундам через API матчей также импортируйте справочники командой `import-grid-metadata`.
