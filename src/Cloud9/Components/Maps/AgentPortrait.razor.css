@@ -1,0 +1,22 @@
+.agent-portrait {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+    flex: none;
+    border-radius: 50%;
+    overflow: hidden;
+    background: light-dark(#dce9f3, #24384d);
+    color: light-dark(#152e43, #eef7fc);
+    font: 600 .68rem var(--strat-font-mono);
+}
+
+.agent-portrait img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    background: inherit;
+    object-fit: cover;
+}

@@ -392,6 +392,16 @@
     transform: scale(1.1);
 }
 
+.tactical-map-marker[data-kind="Player"] .tactical-map-pin {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+}
+
+.tactical-map-marker[data-eliminated] .tactical-map-pin {
+    filter: grayscale(1);
+    opacity: .65;
+}
+
 .tactical-map-marker[aria-pressed="true"] .tactical-map-pin {
     background: var(--map-signal);
     color: light-dark(#ffffff, #080f1c);

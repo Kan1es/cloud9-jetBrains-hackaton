@@ -2,6 +2,7 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
+    container-type: inline-size;
 }
 
 .valorant-map-image {
@@ -14,39 +15,47 @@
 }
 
 .valorant-map-site-label,
-.valorant-map-zone-label {
+.valorant-map-zone-label,
+.valorant-map-label-leader {
     position: absolute;
     top: var(--zone-y);
     left: var(--zone-x);
+}
+
+.valorant-map-site-label,
+.valorant-map-zone-label {
     transform: translate(-50%, -50%);
     font-family: var(--strat-font-mono);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     white-space: nowrap;
-    text-shadow: 0 1px 4px light-dark(rgb(234 242 248 / 95%), rgb(7 14 26 / 95%));
 }
 
 .valorant-map-site-label {
-    color: light-dark(#005A8D, #7DD3FC);
-    font-size: clamp(1rem, 2.8cqw, 1.4rem);
+    display: grid;
+    place-items: center;
+    inline-size: 3.2cqw;
+    block-size: 3.2cqw;
+    border-radius: 50%;
+    background: light-dark(#075985, #bae6fd);
+    color: light-dark(#fff, #082238);
+    font-size: 2.35cqw;
     font-weight: 700;
     line-height: 1;
-    text-shadow: 0 2px 10px light-dark(rgb(255 255 255 / 90%), rgb(0 165 230 / 45%));
 }
 
 .valorant-map-zone-label {
-    color: color-mix(in srgb, var(--strat-color-text-muted) 88%, transparent);
-    font-size: clamp(0.42rem, 1.1cqw, 0.58rem);
+    padding: .12em .3em;
+    border-radius: .2em;
+    background: light-dark(rgb(248 252 255 / 92%), rgb(7 17 30 / 88%));
+    color: light-dark(#1a3045, #e0f2fe);
+    font-size: 1.6cqw;
     line-height: 1.2;
 }
 
-.valorant-map-zone-label[data-callout="DEF"] {
-    color: light-dark(#006A99, #7DD3FC);
-    opacity: 0.9;
-}
-
-.valorant-map-zone-label[data-callout="ATK"] {
-    color: light-dark(#BE123C, #FB7185);
-    opacity: 0.9;
+.valorant-map-label-leader {
+    inline-size: var(--leader-width);
+    block-size: 1px;
+    transform: rotate(var(--leader-angle));
+    transform-origin: left center;
+    background: light-dark(rgb(24 53 73 / 65%), rgb(186 230 253 / 65%));
 }

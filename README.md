@@ -2,6 +2,8 @@
 
 Blazor Web App на .NET 10 с MudBlazor и режимом Interactive Server.
 
+Иконки агентов и изображения карт принадлежат Riot Games. Иконки, изображения и координаты подписей предоставлены [Valorant‑API](https://valorant-api.com/). STRAT//IQ — независимый проект сообщества.
+
 ## Структура решения
 
 - [Cloud9.slnx](Cloud9.slnx) — точка входа для IDE и сборки решения.

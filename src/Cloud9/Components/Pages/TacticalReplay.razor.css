@@ -5,3 +5,5 @@
 .scrubber { flex: 1 1 14rem; }
 input, select, button { min-width: 0; min-height: 2.5rem; border: 1px solid var(--strat-color-border-control); color: var(--strat-color-heading); border-radius: .5rem; background: var(--strat-color-background); padding: .25rem .55rem; }
 .replay-roster { align-items: start; gap: 2rem; }
+.replay-roster ul { display: grid; gap: .4rem; padding: 0; margin: .5rem 0 0; }
+.replay-roster li { display: flex; align-items: center; gap: .5rem; }

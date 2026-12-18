@@ -145,6 +145,7 @@
                                     <button @key="item.Id" type="button" class="tactical-map-marker"
                                             data-map-marker="@item.Id" data-layer="@layer.Id"
                                             data-kind="@item.Kind"
+                                            data-eliminated="@(item.PlayerAlive == false ? "true" : null)"
                                             data-source="@PositionSourceKind(item)"
                                             data-related="@Pressed(IsEventOrLinkSelected(item))"
                                             style="@PositionStyle(position)"
@@ -492,16 +493,19 @@
 
     private static string MarkerShortLabel(TacticalMapEvent item) => (item.Agent, item.Ability, item.Kind) switch
     {
+        (_, _, TacticalMapMarkerKind.Player) => item.Title,
         ({ Length: > 0 } agent, { Length: > 0 } ability, _) => $"{agent} · {ability}",
         ({ Length: > 0 } agent, _, TacticalMapMarkerKind.Rotation) => $"{agent} · Rotation",
         ({ Length: > 0 } agent, _, _) => $"{agent} · {item.Title}",
         _ => item.Title
     };
 
-    private static RenderFragment EventIcon(TacticalMapEvent item) =>
-        item.Kind is TacticalMapMarkerKind.AbilityCast or TacticalMapMarkerKind.AbilityPlacement
-            ? @<AbilityIcon Ability="@item.Ability" />
-            : RenderMarkerIcon(item.Kind);
+    private static RenderFragment EventIcon(TacticalMapEvent item) => item.Kind switch
+    {
+        TacticalMapMarkerKind.Player => @<AgentPortrait Agent="@item.Agent" Fallback="@item.Title" />,
+        TacticalMapMarkerKind.AbilityCast or TacticalMapMarkerKind.AbilityPlacement => @<AbilityIcon Ability="@item.Ability" />,
+        _ => RenderMarkerIcon(item.Kind)
+    };
 
     private static RenderFragment RenderMarkerIcon(TacticalMapMarkerKind kind) => kind switch
     {

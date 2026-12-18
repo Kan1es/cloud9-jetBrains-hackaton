@@ -23,7 +23,8 @@ public sealed record ValorantMapDefinition(
     double YScalarToAdd,
     int RotationDegrees = 0,
     ValorantMapBounds? GridBounds = null,
-    IReadOnlyList<ValorantMapCallout>? Callouts = null)
+    IReadOnlyList<ValorantMapCallout>? Callouts = null,
+    IReadOnlyList<ValorantMapCallout>? ArtworkCallouts = null)
 {
     public string ImagePath => DarkImagePath;
 
@@ -130,7 +131,7 @@ public sealed record ValorantMapDefinition(
     };
 }
 
-public static class ValorantMapCatalog
+public static partial class ValorantMapCatalog
 {
     public static ValorantMapDefinition Ascent { get; } = new(
         Id: "ascent",
@@ -155,13 +156,11 @@ public static class ValorantMapCatalog
             new("Catwalk", 2315.7944, -4127.2554),
             new("Def", 1995.2354, -9744.923),
             new("Atk", 60.0, 50.0)
-        ]);
+        ],
+        ArtworkCallouts: AscentArtworkCallouts());
 
     public static IReadOnlyDictionary<string, ValorantMapDefinition> All { get; } =
-        new Dictionary<string, ValorantMapDefinition>(StringComparer.OrdinalIgnoreCase)
-        {
-            [Ascent.Id] = Ascent
-        };
+        CompetitiveMaps().Prepend(Ascent).ToDictionary(map => map.Id, StringComparer.OrdinalIgnoreCase);
 
     public static bool TryGet(string? mapId, out ValorantMapDefinition? map)
     {

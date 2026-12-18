@@ -65,8 +65,11 @@
                     <ul>
                         @foreach (var player in team)
                         {
-                            <li>@(player.Agent ?? player.Id) · @(player.Alive is false ? "Eliminated" :
-                                player.Health is { } health ? $"{health:0} HP" : "HP unknown")</li>
+                            <li>
+                                <AgentPortrait Agent="@player.Agent" Fallback="@player.Id" />
+                                <span>@(player.Agent ?? player.Id) · @(player.Alive is false ? "Eliminated" :
+                                    player.Health is { } health ? $"{health:0} HP" : "HP unknown")</span>
+                            </li>
                         }
                     </ul>
                 </div>
@@ -216,7 +219,9 @@
                         var position = player.Position!;
                         var world = new ValorantWorldPosition(position.X, position.Y);
                         return new TacticalMapEvent(player.Id, player.Agent ?? player.Id, $"Team {player.TeamId}",
-                            player.Health is { } health ? $"{health:0} HP" : "HP unknown", map!.WorldToNormalized(world), WorldPosition: world);
+                            player.Alive is false ? "Eliminated" : player.Health is { } health ? $"{health:0} HP" : "HP unknown",
+                            map!.WorldToNormalized(world), TacticalMapMarkerKind.Player, Agent: player.Agent,
+                            WorldPosition: world, PlayerAlive: player.Alive);
                     }).ToArray())).ToArray()
             : [];
     }
