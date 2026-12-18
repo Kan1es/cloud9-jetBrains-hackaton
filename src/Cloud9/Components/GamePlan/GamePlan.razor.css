@@ -1,0 +1,11 @@
+article { margin-block: 14px; padding-block: 12px; border-top: 1px solid var(--strat-color-border); }
+h2, h3 { font-weight: 650; }
+a { display: inline-block; margin: 8px 14px 8px 0; color: var(--strat-color-interactive); }
+label, textarea { display: block; width: 100%; }
+textarea { padding: 8px; background: var(--strat-color-surface); color: inherit; border: 1px solid var(--strat-color-border-control); }
+.print-note { display: none; }
+@media print {
+    .print-note { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+    article { break-inside: avoid; }
+    label, [role=status], article ::deep button, .game-plan ::deep button { display: none; }
+}

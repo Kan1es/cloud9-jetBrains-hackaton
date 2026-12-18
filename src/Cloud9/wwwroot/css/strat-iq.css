@@ -180,6 +180,12 @@ h1, h2, h3, h4, h5, h6 {
     display: none;
 }
 
+@media print {
+    body:has(.game-plan) :is(.mud-appbar, .mud-drawer, .scouting-page > :not(.game-plan)) { display: none !important; }
+    body:has(.game-plan) .mud-main-content { padding: 0 !important; margin: 0 !important; }
+    .game-plan, .game-plan * { color: black !important; background: white !important; box-shadow: none !important; }
+}
+
 .analysis-page {
     max-width: 1280px;
     margin: 24px auto;

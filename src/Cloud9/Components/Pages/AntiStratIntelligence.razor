@@ -81,6 +81,7 @@
         </div>
     </header>
 
+    <Cloud9.Components.GamePlan.GamePlan @ref="_plan" />
     <div class="scouting-workspace">
         <div class="scouting-map-pane">
             <TacticalMap @ref="_tacticalMap"
@@ -150,6 +151,7 @@
                         </div>
 
                         <button class="scouting-locate-btn" @onclick="() => _drawer?.Show(finding)">View evidence</button>
+                        <button class="scouting-locate-btn" @onclick="() => _plan?.AddAsync(Report.Opponent, finding)">Add to game plan</button>
                         <details class="scouting-evidence">
                             <summary>Evidence examples (@finding.Evidence.Count)</summary>
                             <ul>
@@ -184,6 +186,7 @@
 </div>
 
 @code {
+    private Cloud9.Components.GamePlan.GamePlan? _plan;
     private EvidenceDrawer? _drawer;
     private const string DefaultMapEventId = "b-place-molly";
 
