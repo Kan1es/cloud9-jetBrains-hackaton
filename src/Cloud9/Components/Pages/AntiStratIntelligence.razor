@@ -106,7 +106,7 @@
             <div class="scouting-findings-header">
                 <div>
                     <h2 id="scouting-findings-title">Scouting findings</h2>
-                    <p class="scouting-context">Select any finding or evidence round to focus it on the map</p>
+                    <p class="scouting-context">Use Inspect on map to locate a finding or View evidence to open a replay.</p>
                 </div>
                 <p class="scouting-context">
                     Showing <span class="strat-number">@FilteredFindings.Count</span> of <span class="strat-number">@Report.Findings.Count</span>
@@ -157,7 +157,7 @@
                         </div>
 
                         <button class="scouting-locate-btn" @onclick="() => _drawer?.Show(finding)">View evidence</button>
-                        <button class="scouting-locate-btn" @onclick="() => _plan?.AddAsync(Report.Opponent, finding)">Add to game plan</button>
+                        <button class="scouting-locate-btn" @onclick="() => _plan!.AddAsync(Report.Opponent, finding)">Add to game plan</button>
                         <details class="scouting-evidence">
                             <summary>Evidence examples (@finding.Evidence.Count)</summary>
                             <ul>
