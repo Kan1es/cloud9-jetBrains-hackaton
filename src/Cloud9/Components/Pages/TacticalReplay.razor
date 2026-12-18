@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject NavigationManager Navigation
 @using Cloud9.Components.Replay
+@inject IJSRuntime JS
 @using Cloud9.Components.Maps
 <PageTitle>Tactical Replay | STRAT//IQ</PageTitle>
 <div class="analysis-page">
@@ -11,6 +12,7 @@
     @if (_clip is { } clip)
     {
         <p>@Series · Session @Session · @Game · Round @Round · @_time ms</p>
+        <button @onclick="Bookmark">Bookmark this moment</button>
         <div class="analysis-tools">
             <button @onclick="Toggle">@(_playing ? "Pause" : "Play")</button>
             <button @onclick="_clock.Previous">Previous event</button>
@@ -41,9 +43,71 @@
         <p>@(clip.Focus + 1000) ms · Echo took 45 damage</p>
     }
     else { <p>No demo frames for this round.</p> }
+    <section class="strat-glass">
+        <h2>Round bookmarks</h2>
+        <p role="status">@_storageMessage</p>
+        @foreach (var entry in _bookmarks)
+        {
+            <div class="analysis-tools">
+                <a href="@entry.Url">@entry.Series · R@entry.Round · @entry.Time ms</a>
+                <button @onclick="() => Remove(entry)">Remove bookmark</button>
+            </div>
+        }
+    </section>
 </div>
 
 @code {
+    private const string BookmarkKey = "strat.bookmarks.v1";
+    private readonly List<Moment> _bookmarks = [];
+    private string _storageMessage = "";
+    private record Moment(string Series, int Session, string Game, int Round, int Time)
+    {
+        public string Url => $"tactical-replay?series={Series}&session={Session}&game={Game}&round={Round}&ms={Time}";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", BookmarkKey);
+            if (json is null) return;
+            var saved = System.Text.Json.JsonSerializer.Deserialize<Moment[]>(json);
+            foreach (var item in saved ?? [])
+            {
+                if (item != null && DemoRound.Find(item.Series, item.Session, item.Game, item.Round) is { } demo
+                    && item.Time >= 0 && item.Time <= demo.Times[^1] && !_bookmarks.Contains(item)) _bookmarks.Add(item);
+            }
+        }
+        catch (Exception ex) when (ex is JSException or System.Text.Json.JsonException)
+        {
+            _storageMessage = "Could not read bookmarks.";
+        }
+        StateHasChanged();
+    }
+
+    private Task Bookmark()
+    {
+        var item = new Moment(Series!, Session!.Value, Game!, Round!.Value, _time);
+        if (!_bookmarks.Contains(item)) _bookmarks.Add(item);
+        return SaveBookmarks();
+    }
+
+    private Task Remove(Moment item)
+    {
+        _bookmarks.Remove(item);
+        return SaveBookmarks();
+    }
+
+    private async Task SaveBookmarks()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", BookmarkKey, System.Text.Json.JsonSerializer.Serialize(_bookmarks));
+            _storageMessage = "Bookmarks saved on this device.";
+        }
+        catch (JSException) { _storageMessage = "Bookmarks unavailable after reload."; }
+    }
     [SupplyParameterFromQuery] public string? Series { get; set; }
     [SupplyParameterFromQuery] public int? Session { get; set; }
     [SupplyParameterFromQuery] public string? Game { get; set; }
