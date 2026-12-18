@@ -1,0 +1,74 @@
+.library { margin: 0 auto 32px; max-width: 1280px; }
+header, .stats, .round, .filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+header, .stats { justify-content: space-between; }
+.eyebrow {
+    font-size: .75rem;
+    color: var(--strat-color-interactive);
+    font-weight: 650;
+    letter-spacing: .06em;
+}
+h2 { font-size: 1.5rem; font-weight: 700; }
+h3 { font-size: 1.15rem; font-weight: 650; }
+p { font-size: .875rem; color: var(--strat-color-text-muted); }
+.library > p { margin: 10px 0 20px; }
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+    align-items: start;
+    gap: 18px;
+}
+article { padding: clamp(14px, 2vw, 24px); border-radius: 18px; }
+.overview {
+    display: grid;
+    grid-template-columns: 48% 1fr;
+    align-items: center;
+    gap: 18px;
+}
+.mini {
+    position: relative;
+    aspect-ratio: 1;
+    background: radial-gradient(circle, rgb(0 165 230 / 15%), transparent 75%);
+}
+.dot {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 9px;
+    height: 9px;
+    background: #00c8ff;
+    border: 1px solid #082234;
+    border-radius: 50%;
+    box-shadow: 0 0 10px #00a5e6;
+}
+.dot:target, .dot[data-selected=yes] {
+    z-index: 1;
+    background: #ffce63;
+    outline: 2px solid #ffce63;
+    outline-offset: 4px;
+}
+strong { display: block; margin-top: 12px; font-size: 1.8rem; }
+.stats, details { border-top: 1px solid var(--strat-color-border); padding-top: 14px; margin-top: 14px; }
+.stats, .round, summary, button { font-size: .875rem; }
+summary { color: var(--strat-color-interactive); font-weight: 600; cursor: pointer; }
+.round { margin-block: 10px; }
+.round span { margin-right: auto; }
+button, .round a {
+    background: var(--strat-color-surface-raised);
+    color: inherit;
+    border: 1px solid var(--strat-color-border);
+    border-radius: 9px;
+    padding: 8px 14px;
+    cursor: pointer;
+}
+button:hover, button[aria-pressed=true], .round a:hover, .round a[aria-current=true] {
+    border-color: var(--strat-color-interactive);
+    background: var(--strat-color-surface-selected);
+}
+@media (max-width: 520px) {
+    .overview { grid-template-columns: 1fr; gap: 4px; }
+    .mini { width: min(100%, 220px); margin: auto; }
+}
