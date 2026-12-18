@@ -232,6 +232,8 @@
                                  MapLabel="@($"{map.DisplayName} · {_liveMapCastCount} casts · {_liveMapClusterCount} clusters")"
                                  AspectRatio="@map.AspectRatio"
                                  Layers="@_liveLayers"
+                                 DefaultHeatmap="@(_liveMapCastCount > 35)"
+                                 DefaultPointsVisible="@(_liveMapCastCount <= 35)"
                                  SelectedEventIdChanged="OnMapSelectionChanged">
                         <MapArtwork>
                             <ValorantMapArtwork Map="@map" ShowCallouts="@_showCallouts" />
@@ -274,7 +276,7 @@
                                             {
                                                 if (_liveEvidenceById.TryGetValue(evId, out var ev))
                                                 {
-                                                    <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ev.ReplayUrl">
+                                                    <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ReplayPageUrl(ev)">
                                                         Replay · @ev.Type
                                                     </a>
                                                 }
@@ -332,7 +334,7 @@
                                                 <strong>@ev.Type · @actor</strong>
                                                 <div class="scouting-evidence-meta">
                                                     <span class="strat-number">@ev.Cursor.OccurredAt.ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</span>
-                                                    <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ev.ReplayUrl">Open 2D Replay</a>
+                                                    <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ReplayPageUrl(ev)">Open 2D Replay</a>
                                                 </div>
                                             </div>
                                             <p class="scouting-context">Round @ev.Id.Round.RoundId · Seq @ev.Cursor.SequenceNumber</p>
@@ -668,6 +670,16 @@
 
     private string ResolvePlayerName(string? playerId) =>
         playerId is not null && _playerNames.TryGetValue(playerId, out var name) ? name : playerId ?? "Team";
+
+    private static string ReplayPageUrl(PatternEvidenceEvent ev) => QueryHelpers.AddQueryString("/tactical-replay",
+        new Dictionary<string, string?>
+        {
+            ["seriesId"] = ev.Id.Round.SeriesId,
+            ["session"] = ev.Id.Round.Session.ToString(CultureInfo.InvariantCulture),
+            ["gameId"] = ev.Id.Round.GameId,
+            ["roundId"] = ev.Id.Round.RoundId,
+            ["eventId"] = ev.Id.EventId
+        });
 
     private static string FormatMap(string? map) => string.IsNullOrWhiteSpace(map)
         ? "Unknown"

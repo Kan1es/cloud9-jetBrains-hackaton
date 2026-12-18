@@ -5,7 +5,9 @@
 @using Cloud9.Analytics.Strategies.Zones
 @using Cloud9.Components.Strategies
 @using Cloud9.Grid
+@using Cloud9.Infrastructure.Evidence
 @using DuckDB.NET.Data
+@using Microsoft.AspNetCore.WebUtilities
 @inject GridMatchQueries MatchQueries
 @inject GridReplayReader ReplayReader
 @inject StrategyAggregationService Aggregation
@@ -166,7 +168,7 @@
                                                 {
                                                     <li>
                                                         <span class="strat-number">Round @ev.Id.Round.RoundId · @ev.Type</span>
-                                                        <a class="strategy-replay-link" href="@ev.ReplayUrl">Open 2D Replay →</a>
+                                                        <a class="strategy-replay-link" href="@ReplayPageUrl(ev)">Open 2D Replay →</a>
                                                     </li>
                                                 }
                                             </ul>
@@ -339,6 +341,16 @@
             if (_loadCts == cts) { _loadCts = null; _loading = false; }
         }
     }
+
+    private static string ReplayPageUrl(PatternEvidenceEvent ev) => QueryHelpers.AddQueryString("/tactical-replay",
+        new Dictionary<string, string?>
+        {
+            ["seriesId"] = ev.Id.Round.SeriesId,
+            ["session"] = ev.Id.Round.Session.ToString(CultureInfo.InvariantCulture),
+            ["gameId"] = ev.Id.Round.GameId,
+            ["roundId"] = ev.Id.Round.RoundId,
+            ["eventId"] = ev.Id.EventId
+        });
 
     private static string FormatTitle(string value) =>
         CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Trim().ToLowerInvariant());

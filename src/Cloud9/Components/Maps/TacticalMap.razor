@@ -323,6 +323,10 @@
 
     [Parameter] public bool ShowAllPinLabels { get; set; }
 
+    [Parameter] public bool DefaultHeatmap { get; set; }
+
+    [Parameter] public bool DefaultPointsVisible { get; set; } = true;
+
     [Parameter] public EventCallback<string?> SelectedEventIdChanged { get; set; }
 
     private readonly HashSet<string> _hiddenLayers = new(StringComparer.Ordinal);
@@ -373,6 +377,12 @@
         _pendingRevealEventId = item.Position is not null ? item.Id : null;
         await SelectedEventIdChanged.InvokeAsync(_selectedEventId);
         StateHasChanged();
+    }
+
+    protected override void OnInitialized()
+    {
+        _density = DefaultHeatmap;
+        _points = DefaultPointsVisible;
     }
 
     protected override void OnParametersSet()
@@ -499,7 +509,7 @@
     {
         ({ Length: > 0 } agent, { Length: > 0 } ability, _) => $"{agent} · {ability}",
         ({ Length: > 0 } agent, _, TacticalMapMarkerKind.Rotation) => $"{agent} · Rotation",
-        ({ Length: > 0 } agent, _, TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB) => $"{item.Title} ({agent})",
+        ({ Length: > 0 } agent, _, TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB) => item.Title,
         ({ Length: > 0 } agent, _, _) => $"{agent} · {item.Title}",
         _ => item.Title
     };

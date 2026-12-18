@@ -82,10 +82,12 @@
         }
         else
         {
-            <TacticalMap @key="@($"{_selectedSeriesId}-{_selectedMapId}")"
+            <TacticalMap @key="@($"{_selectedSeriesId}-{_selectedMapId}-{_events.Length <= 35}")"
                          Title="Cast positions & spatial clusters"
                          MapLabel="@($"{CurrentMap.DisplayName} · {_events.Length} casts · {_clusterCount} clusters")"
                          AspectRatio="@CurrentMap.AspectRatio"
+                         DefaultHeatmap="@(_events.Length > 35)"
+                         DefaultPointsVisible="@(_events.Length <= 35)"
                          Layers="_layers">
                 <MapArtwork>
                     <ValorantMapArtwork Map="@CurrentMap" ShowCallouts="true" />
