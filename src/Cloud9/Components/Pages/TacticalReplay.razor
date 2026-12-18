@@ -19,12 +19,9 @@
 
 <section class="replay-page">
     <header class="replay-hero strat-glass">
-        <div>
+        <div class="replay-hero-title">
             <p class="replay-eyebrow strat-number">STRAT//IQ · GRID 2D REPLAY</p>
             <h1>2D Tactical Replay</h1>
-            <p class="replay-subtitle">
-                Live player movement, agent identities, ability casts, smokes/traps, Spike plants, and round timeline from real GRID feeds.
-            </p>
         </div>
 
         <div class="replay-selectors">
@@ -89,18 +86,27 @@
 
             <label class="scrubber">
                 <span>
-                    Round time · <strong class="strat-number">@FormatTime(playback.Time)</strong> / <span class="strat-number">@FormatTime(playback.Duration)</span>
+                    Round time · <strong class="strat-number">@FormatRelativeTime(_window.StartMs + playback.Time)</strong> / <span class="strat-number">@FormatTime(playback.Duration)</span>
                 </span>
                 <input type="range" min="0" max="@playback.Duration" value="@playback.Time" @oninput="SeekInput" />
             </label>
 
+            <label class="replay-toggle" title="Include up to 45 seconds of buy phase before live round start">
+                <input type="checkbox" checked="@_includeBuyPhase" @onchange="ToggleBuyPhase" />
+                <span>Buy phase</span>
+            </label>
+
             <div class="replay-status-badges">
                 <span class="replay-pill" data-phase="@_currentPhase">@FormatPhase(_currentPhase)</span>
+                @if (_window.PauseTrimmed)
+                {
+                    <span class="replay-pill" title="Pre-round idle/tech pause excluded from playback timeline">Pause trimmed</span>
+                }
                 @if (_currentSpike != ReplaySpike.NotPlanted)
                 {
                     <span class="replay-pill replay-pill-spike">Spike: @_currentSpike</span>
                 }
-                <span class="replay-pill strat-number">Active utility: @_activeAbilityCount</span>
+                <span class="replay-pill strat-number">Utility: @_activeAbilityCount</span>
             </div>
         </div>
 
@@ -110,7 +116,7 @@
                 {
                     <TacticalMap @key="@($"{_series}-{_game}")"
                                  Title="@($"{map!.DisplayName} · Round {CurrentRoundLabel}")"
-                                 MapLabel="@($"{CurrentSeriesTitle} · {FormatTime(playback.Time)} · {_players.Count(p => p.Player.Alive == true)} alive")"
+                                 MapLabel="@($"{CurrentSeriesTitle} · {FormatRelativeTime(_window.StartMs + playback.Time)} · {_players.Count(p => p.Player.Alive == true)} alive · Event-sampled paths")"
                                  AspectRatio="@map.AspectRatio"
                                  Layers="_layers"
                                  SmoothMotion="true"
@@ -161,7 +167,7 @@
                     </div>
                 </section>
 
-                <ReplayEventFeed Events="_events" OnSeek="Seek" />
+                <ReplayEventFeed Events="_events" OnSeek="SeekFromFeed" />
             </aside>
         </div>
     }
@@ -201,6 +207,10 @@
     private ReplayPhase _currentPhase = ReplayPhase.FreezeTime;
     private ReplaySpike _currentSpike = ReplaySpike.NotPlanted;
 
+    private bool _includeBuyPhase;
+    private long _rawDurationMs;
+    private long? _liveStartsAtMs;
+    private ReplayWindow _window;
     private IReadOnlyList<ReplayRoundSummary> _rounds = [];
     private IReadOnlyList<ReplayKeyframe> _frames = [];
     private IReadOnlyList<SampledReplayPlayer> _players = [];
@@ -350,12 +360,13 @@
             _frames = frames.Items;
             _timeline = timeline.Items;
             _mapId = frames.Map;
+            _rawDurationMs = round.DurationMs;
+            _liveStartsAtMs = frames.LiveStartsAtMs;
 
             LoadRoundCasts(round, token);
             BuildRoundDerivedMarkers(round);
 
-            _events = timeline.Items.Select(ToFeed).OfType<ReplayFeedEvent>().ToArray();
-            _playback = new(round.DurationMs);
+            ApplyWindow(preserveAbsTime: null);
 
             var target = timeline.Items.FirstOrDefault(entry => entry.Source.Id == eventId);
             if (eventId is not null && target is null)
@@ -363,15 +374,14 @@
                 var position = await Replay.GetEventTimeAsync(round.Key, eventId, token);
                 token.ThrowIfCancellationRequested();
                 if (position is null) _notice = "The linked event is unavailable. Showing the start of its round.";
-                else Seek((long)(position.Value - round.StartsAt).TotalMilliseconds);
+                else SeekAbs((long)(position.Value - round.StartsAt).TotalMilliseconds);
             }
             else if (target is not null)
             {
-                Seek(target.TimeMs);
+                SeekAbs(target.TimeMs);
             }
             else
             {
-                // Start slightly at live start (or 0) so players and buy-end positions are immediately clear
                 Seek(0);
             }
         }
@@ -496,6 +506,32 @@
         return (6_500, 0.028);
     }
 
+    private void ApplyWindow(long? preserveAbsTime)
+    {
+        _window = ReplayFrameSampler.ComputeWindow(_frames, _liveStartsAtMs, _rawDurationMs, _includeBuyPhase);
+        _playback = new(_window.DurationMs);
+        _events = _timeline
+            .Where(e => e.TimeMs >= _window.StartMs - 500)
+            .Select(ToFeed)
+            .OfType<ReplayFeedEvent>()
+            .ToArray();
+
+        if (preserveAbsTime is { } abs)
+        {
+            SeekAbs(abs);
+        }
+    }
+
+    private void ToggleBuyPhase(ChangeEventArgs args)
+    {
+        var next = args.Value is true || string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (next == _includeBuyPhase) return;
+        var currentAbs = _playback is { } pb ? _window.StartMs + pb.Time : (long?)null;
+        _includeBuyPhase = next;
+        ApplyWindow(currentAbs);
+        UpdateFrame();
+    }
+
     private ReplayFeedEvent? ToFeed(ReplayTimelineEvent entry)
     {
         var kind = entry.Type.Contains("killed", StringComparison.Ordinal) ? ReplayFeedEventKind.Kill
@@ -505,8 +541,18 @@
 
         var actor = ResolvePlayerName(entry.ActorId);
         var target = entry.TargetId is not null ? ResolvePlayerName(entry.TargetId) : null;
-        var label = target is not null ? $"{entry.Type} · {actor} → {target}" : $"{entry.Type} · {actor}";
-        return new(value, label, entry.TimeMs, entry.Source.Cursor.SequenceNumber, entry.Source.Cursor.EventIndex);
+        var label = entry.Type switch
+        {
+            "player-killed-player" or "player-teamkilled-player" => target is not null ? $"{actor} → {target}" : $"{actor} kill",
+            "player-selfkilled-player" => $"{actor} (self)",
+            "player-used-ability" => $"{actor} used ability",
+            "player-completed-plantBomb" or "team-completed-plantBomb" => $"{actor} planted Spike",
+            "player-completed-defuseBomb" or "team-completed-defuseBomb" => $"{actor} defused Spike",
+            "player-completed-explodeBomb" or "team-completed-explodeBomb" => "Spike detonated",
+            _ => target is not null ? $"{actor} → {target}" : actor
+        };
+        var displayMs = entry.TimeMs - (_liveStartsAtMs ?? _window.StartMs);
+        return new(value, label, displayMs, entry.Source.Cursor.SequenceNumber, entry.Source.Cursor.EventIndex);
     }
 
     private void SeekInput(ChangeEventArgs args)
@@ -516,22 +562,43 @@
 
     private void Step(bool forward)
     {
-        _playback?.StepEvent(_timeline.Select(item => item.TimeMs), forward);
+        var relativeEvents = _timeline
+            .Select(item => item.TimeMs - _window.StartMs)
+            .Where(t => t >= 0 && t <= _window.DurationMs);
+        _playback?.StepEvent(relativeEvents, forward);
         UpdateFrame();
     }
 
-    private void Seek(long time)
+    private void Seek(long relativeTime)
     {
-        _playback?.Seek(time);
+        _playback?.Seek(relativeTime);
         UpdateFrame();
+    }
+
+    private void SeekAbs(long absTime)
+    {
+        if (absTime < _window.StartMs && !_includeBuyPhase)
+        {
+            _includeBuyPhase = true;
+            ApplyWindow(preserveAbsTime: null);
+        }
+        _playback?.Seek(absTime - _window.StartMs);
+        UpdateFrame();
+    }
+
+    private void SeekFromFeed(long displayMs)
+    {
+        var absTime = (_liveStartsAtMs ?? _window.StartMs) + displayMs;
+        SeekAbs(absTime);
     }
 
     private void UpdateFrame()
     {
         if (_playback is not { } playback) return;
-        _players = ReplayFrameSampler.AtSmooth(_frames, playback.Time);
+        var absTime = _window.StartMs + playback.Time;
+        _players = ReplayFrameSampler.AtSmooth(_frames, absTime);
 
-        var currentFrame = _frames.LastOrDefault(f => f.TimeMs <= playback.Time);
+        var currentFrame = _frames.LastOrDefault(f => f.TimeMs <= absTime);
         if (currentFrame is not null)
         {
             _currentPhase = currentFrame.Phase;
@@ -566,10 +633,26 @@
                     map.TryWorldToNormalized(pos.X, pos.Y, sampled.IsInterpolated || sampled.IsHeldPosition, out normPos);
                 }
 
+                List<TacticalMapPosition>? trailNorm = null;
+                if (p.Alive != false && sampled.Trail.Count >= 2)
+                {
+                    trailNorm = [];
+                    foreach (var pt in sampled.Trail)
+                    {
+                        if (map.TryWorldToNormalized(pt.X, pt.Y, true, out var tn) && tn is not null)
+                        {
+                            trailNorm.Add(tn);
+                        }
+                    }
+                    if (trailNorm.Count < 2) trailNorm = null;
+                }
+
                 var badge = name.Length >= 2 ? name[..2].ToUpperInvariant() : name.ToUpperInvariant();
                 var hpText = p.Alive == false ? "Eliminated" : p.Health is { } hp ? $"{hp:0} HP" : "Alive";
                 var stateNote = sampled.IsHeldPosition ? "Holding position (last sampled coordinate)"
-                    : sampled.IsInterpolated ? "Interpolated movement" : "Live coordinate";
+                    : sampled.IsInterpolated && sampled.SampleGapMs > 0
+                        ? FormattableString.Invariant($"Smooth path ({sampled.SampleGapMs / 1000.0:0.0}s sample gap)")
+                        : "Sampled coordinate";
                 return new TacticalMapEvent(
                     $"player-{p.Id}",
                     name,
@@ -578,8 +661,9 @@
                     normPos,
                     markerKind,
                     p.Agent,
-                    hpText,
+                    null,
                     worldPos,
+                    Path: trailNorm,
                     BadgeText: badge);
             }).ToArray();
 
@@ -587,7 +671,7 @@
         }
 
         var activeCasts = _roundCasts
-            .Where(c => playback.Time >= c.StartMs && playback.Time <= c.EndMs)
+            .Where(c => absTime >= c.StartMs && absTime <= c.EndMs)
             .Select(c =>
             {
                 var cast = c.Cast;
@@ -596,7 +680,7 @@
                 return new TacticalMapEvent(
                     $"cast-{cast.Id}",
                     $"{caster} · {ability}",
-                    $"{FormatTime(c.StartMs)} · {cast.Quality}",
+                    $"{FormatRelativeTime(c.StartMs)} · {cast.Quality}",
                     $"Ability cast by {caster} ({cast.Agent ?? "Agent"}). Position source: {cast.PositionSource}.",
                     c.Position,
                     TacticalMapMarkerKind.AbilityCast,
@@ -610,12 +694,12 @@
         layers.Add(new TacticalMapLayer("replay-abilities", "Active utility", activeCasts, TacticalMapMarkerKind.AbilityCast));
 
         var recentKills = _roundKills
-            .Where(k => playback.Time >= k.TimeMs && playback.Time <= k.TimeMs + 5000)
+            .Where(k => absTime >= k.TimeMs && absTime <= k.TimeMs + 5000)
             .Select(k => new TacticalMapEvent(
                 $"kill-{k.Id}",
                 $"{k.Killer} → {k.Victim}",
-                $"Elimination · {FormatTime(k.TimeMs)}",
-                $"Victim last known position at {FormatTime(k.TimeMs)}.",
+                $"Elimination · {FormatRelativeTime(k.TimeMs)}",
+                $"Victim last known position at {FormatRelativeTime(k.TimeMs)}.",
                 k.Position,
                 TacticalMapMarkerKind.OpeningDuel,
                 WorldPosition: k.World))
@@ -625,14 +709,14 @@
             layers.Add(new TacticalMapLayer("replay-kills", "Eliminations", recentKills, TacticalMapMarkerKind.OpeningDuel));
         }
 
-        if (_spikePlant is { } spike && playback.Time >= spike.TimeMs)
+        if (_spikePlant is { } spike && absTime >= spike.TimeMs)
         {
             layers.Add(new TacticalMapLayer("replay-spike", "Spike",
             [
                 new TacticalMapEvent(
                     "spike-plant",
                     "Spike planted",
-                    $"Planted by {spike.Planter} · {FormatTime(spike.TimeMs)}",
+                    $"Planted by {spike.Planter} · {FormatRelativeTime(spike.TimeMs)}",
                     "Estimated plant coordinate from planter position at completion.",
                     spike.Position,
                     TacticalMapMarkerKind.Spike,
@@ -661,7 +745,7 @@
         var previous = clock.Elapsed;
         try
         {
-            using var ticks = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+            using var ticks = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
             while (await ticks.WaitForNextTickAsync(timer.Token) && playback.Time < playback.Duration)
             {
                 var now = clock.Elapsed;
@@ -694,6 +778,13 @@
         ReplayPhase.Finished => "Round ended",
         _ => phase.ToString()
     };
+
+    private string FormatRelativeTime(long absMs)
+    {
+        var rel = absMs - (_liveStartsAtMs ?? _window.StartMs);
+        var sign = rel < 0 ? "−" : "";
+        return $"{sign}{TimeSpan.FromMilliseconds(Math.Abs(rel)).ToString(@"m\:ss\.f", CultureInfo.InvariantCulture)}";
+    }
 
     private static string FormatTime(long value) =>
         TimeSpan.FromMilliseconds(Math.Max(0, value)).ToString(@"m\:ss\.f", CultureInfo.InvariantCulture);

@@ -166,6 +166,7 @@
 
     private IReadOnlyList<GridLocalSeries> _localSeries = [];
     private IReadOnlyList<OperatorPlayerStatistics> _allStats = [];
+    private Dictionary<string, IReadOnlyList<OperatorPlayerStatistics>> _statsByMap = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<PlayerOption> _playerOptions = [];
     private Dictionary<string, string> _playerNames = new(StringComparer.Ordinal);
     private Dictionary<string, string> _playerTeams = new(StringComparer.Ordinal);
@@ -290,6 +291,7 @@
                 .ToDictionary(g => g.Key, g => g.First().TeamName!, StringComparer.Ordinal);
 
             _allStats = await Statistics.AnalyzeAsync(feedPath, token, round => round.SeriesId == _selectedSeriesId);
+            _statsByMap.Clear();
             token.ThrowIfCancellationRequested();
 
             _maps = _allStats
@@ -353,11 +355,19 @@
         var token = externalToken == default ? _lifetime.Token : externalToken;
         var mapFilter = string.IsNullOrWhiteSpace(_selectedMap) ? null : _selectedMap;
 
-        var stats = mapFilter is null
-            ? _allStats.FirstOrDefault(s => s.PlayerId == _selectedPlayerId)
-            : (await Statistics.AnalyzeAsync(feedPath, token,
-                round => round.SeriesId == _selectedSeriesId && string.Equals(round.Map, mapFilter, StringComparison.OrdinalIgnoreCase)))
-                .FirstOrDefault(s => s.PlayerId == _selectedPlayerId);
+        IReadOnlyList<OperatorPlayerStatistics> scopeStats;
+        if (mapFilter is null)
+        {
+            scopeStats = _allStats;
+        }
+        else if (!_statsByMap.TryGetValue(mapFilter, out scopeStats!))
+        {
+            scopeStats = await Statistics.AnalyzeAsync(feedPath, token,
+                round => round.SeriesId == _selectedSeriesId && string.Equals(round.Map, mapFilter, StringComparison.OrdinalIgnoreCase));
+            _statsByMap[mapFilter] = scopeStats;
+        }
+
+        var stats = scopeStats.FirstOrDefault(s => s.PlayerId == _selectedPlayerId);
 
         _liveProfile = stats is null
             ? null
@@ -387,7 +397,7 @@
 
             _feed = new PositionFeed(posAnalysis.Intervals
                 .Select(interval => new PositionFeed.Interval(
-                    new PositionFeed.Possession($"Round {interval.Possession.RoundId}"),
+                    new PositionFeed.Possession(FormatRoundLabel(interval.Possession.RoundId)),
                     interval.Samples.Select(s => new PositionFeed.Sample(s.X, s.Y, s.RoundTimeMs)).ToArray()))
                 .ToArray());
         }
@@ -412,6 +422,11 @@
 
     private static string FormatMap(string map) =>
         CultureInfo.InvariantCulture.TextInfo.ToTitleCase(map.Trim().ToLowerInvariant());
+
+    private static string FormatRoundLabel(string roundId) =>
+        roundId.StartsWith("round-", StringComparison.OrdinalIgnoreCase)
+            ? $"Round {roundId[6..]}"
+            : $"Round {roundId}";
 
     private static string Credits(EconomyMetric metric) =>
         metric.Average?.ToString("N0", CultureInfo.InvariantCulture) ?? "—";

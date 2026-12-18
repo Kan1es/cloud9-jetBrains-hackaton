@@ -167,7 +167,7 @@
                                                 @foreach (var ev in strategy.Evidence.Take(12))
                                                 {
                                                     <li>
-                                                        <span class="strat-number">Round @ev.Id.Round.RoundId · @ev.Type</span>
+                                                        <span class="strat-number">@FormatRoundLabel(ev.Id.Round.RoundId) · @FormatEventType(ev.Type)</span>
                                                         <a class="strategy-replay-link" href="@ReplayPageUrl(ev)">Open 2D Replay →</a>
                                                     </li>
                                                 }
@@ -357,6 +357,22 @@
 
     private static string FormatStrategyName(string id) =>
         CultureInfo.InvariantCulture.TextInfo.ToTitleCase(id.Replace(":", " · ", StringComparison.Ordinal).Replace('-', ' '));
+
+    private static string FormatRoundLabel(string roundId) =>
+        roundId.StartsWith("round-", StringComparison.OrdinalIgnoreCase)
+            ? $"Round {roundId[6..]}"
+            : $"Round {roundId}";
+
+    private static string FormatEventType(string type) => type switch
+    {
+        "player-used-ability" => "Ability cast",
+        "player-killed-player" => "Elimination",
+        "player-teamkilled-player" => "Team kill",
+        "player-completed-plantBomb" or "team-completed-plantBomb" => "Spike plant",
+        "player-completed-defuseBomb" or "team-completed-defuseBomb" => "Spike defuse",
+        "player-completed-explodeBomb" or "team-completed-explodeBomb" => "Spike detonation",
+        _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(type.Replace('-', ' '))
+    };
 
     public void Dispose()
     {

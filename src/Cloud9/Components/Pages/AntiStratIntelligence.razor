@@ -64,7 +64,8 @@
                     <div class="scouting-kpi"><dt>Eligible rounds</dt><dd class="strat-metric">@(utilityCov?.EligibleRounds ?? 0)</dd></div>
                     <div class="scouting-kpi"><dt>Utility rounds</dt><dd class="strat-metric">@(utilityCov?.RoundsWithEvidence ?? 0)</dd></div>
                     <div class="scouting-kpi"><dt>Operator rounds</dt><dd class="strat-metric">@(opCov?.RoundsWithEvidence ?? 0)</dd></div>
-                    <div class="scouting-kpi"><dt>Insights</dt><dd class="strat-metric">@(_liveReport?.Insights.Count ?? 0)<span> · @(stratCov?.RoundsWithEvidence ?? 0) strat</span></dd></div>
+                    <div class="scouting-kpi"><dt>Insights</dt><dd class="strat-metric">@(_liveReport?.Insights.Count ?? 0)</dd></div>
+                    <div class="scouting-kpi"><dt>Strategy rounds</dt><dd class="strat-metric">@(stratCov?.RoundsWithEvidence ?? 0)</dd></div>
                 }
             </dl>
         </div>
@@ -277,7 +278,7 @@
                                                 if (_liveEvidenceById.TryGetValue(evId, out var ev))
                                                 {
                                                     <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ReplayPageUrl(ev)">
-                                                        Replay · @ev.Type
+                                                        @FormatRoundLabel(ev.Id.Round.RoundId) · @ResolvePlayerName(ev.ActorId)
                                                     </a>
                                                 }
                                             }
@@ -331,13 +332,13 @@
                                         var actor = ResolvePlayerName(ev.ActorId);
                                         <li>
                                             <div class="scouting-evidence-header">
-                                                <strong>@ev.Type · @actor</strong>
+                                                <strong>@FormatEventType(ev.Type) · @actor</strong>
                                                 <div class="scouting-evidence-meta">
                                                     <span class="strat-number">@ev.Cursor.OccurredAt.ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</span>
                                                     <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ReplayPageUrl(ev)">Open 2D Replay</a>
                                                 </div>
                                             </div>
-                                            <p class="scouting-context">Round @ev.Id.Round.RoundId · Seq @ev.Cursor.SequenceNumber</p>
+                                            <p class="scouting-context">@FormatRoundLabel(ev.Id.Round.RoundId)</p>
                                         </li>
                                     }
                                 </ul>
@@ -576,14 +577,15 @@
             SeriesId = _selectedSeriesId,
             TeamId = _selectedTeamId,
             Map = map.Id,
+            BuyPhase = false,
             HasPosition = true
         };
 
-        var casts = UtilityQueries.ListCasts(filter, 250, 0, requireRound: false, token);
+        var casts = UtilityQueries.ListCasts(filter, 250, 0, requireRound: true, token);
         var castEvents = new List<TacticalMapEvent>();
         foreach (var cast in casts.Items)
         {
-            if (cast.Position is not { } pos) continue;
+            if (cast.Position is not { } pos || cast.RoundTimeMs is null || cast.RoundTimeMs < 0) continue;
             var world = new ValorantWorldPosition(pos.X, pos.Y, pos.Z);
             if (!map.TryWorldToNormalized(world, cast.IsEstimatedPosition, out var norm) || norm is null) continue;
 
@@ -687,6 +689,22 @@
 
     private static string FormatPattern(string pattern) =>
         CultureInfo.InvariantCulture.TextInfo.ToTitleCase(pattern.Replace('-', ' '));
+
+    private static string FormatRoundLabel(string roundId) =>
+        roundId.StartsWith("round-", StringComparison.OrdinalIgnoreCase)
+            ? $"Round {roundId[6..]}"
+            : $"Round {roundId}";
+
+    private static string FormatEventType(string type) => type switch
+    {
+        "player-used-ability" => "Ability cast",
+        "player-killed-player" => "Elimination",
+        "player-teamkilled-player" => "Team kill",
+        "player-completed-plantBomb" or "team-completed-plantBomb" => "Spike plant",
+        "player-completed-defuseBomb" or "team-completed-defuseBomb" => "Spike defuse",
+        "player-completed-explodeBomb" or "team-completed-explodeBomb" => "Spike detonation",
+        _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(type.Replace('-', ' '))
+    };
 
     private static string FormatDate(DateOnly date) => date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
 

@@ -57,7 +57,7 @@
     display: grid;
     place-items: center;
     container-type: size;
-    block-size: clamp(24rem, 52vh, 42rem);
+    block-size: clamp(24rem, 56vh, 42rem);
     overflow: clip;
     border: 1px solid var(--strat-color-border);
     border-radius: var(--strat-radius-control);
@@ -392,16 +392,29 @@
     transform: scale(1.1);
 }
 
+.tactical-map-link[data-kind="PlayerTeamA"],
+.tactical-map-link[data-kind="PlayerTeamB"] {
+    stroke-width: 1.6;
+    stroke-dasharray: 2.2 2.2;
+    opacity: 0.42;
+}
+
 .tactical-map-scene[data-smooth-motion="true"] .tactical-map-marker {
-    transition: left 110ms linear, top 110ms linear, transform var(--strat-motion-feedback), opacity var(--strat-motion-feedback);
+    transition: transform var(--strat-motion-feedback), opacity var(--strat-motion-feedback);
 }
 
 .tactical-map-scene[data-show-labels="true"] .tactical-map-marker[data-kind="PlayerTeamA"] .tactical-map-pin-label,
 .tactical-map-scene[data-show-labels="true"] .tactical-map-marker[data-kind="PlayerTeamB"] .tactical-map-pin-label,
 .tactical-map-scene[data-show-labels="true"] .tactical-map-marker[data-kind="Spike"] .tactical-map-pin-label {
-    opacity: 0.92;
-    font-size: 0.625rem;
-    padding: 1px 6px;
+    bottom: auto;
+    top: calc(100% + 1px);
+    opacity: 0.9;
+    font-size: 0.5625rem;
+    line-height: 1.15;
+    padding: 1px 4px;
+    border-width: 1px;
+    border-radius: 4px;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 45%);
 }
 
 .tactical-map-badge-text {

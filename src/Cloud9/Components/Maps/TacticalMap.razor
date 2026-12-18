@@ -108,13 +108,15 @@
 
                                     @if (item.Path is { Count: >= 2 } pathPoints)
                                     {
+                                        var isPlayerTrail = item.Kind is TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB;
                                         <polyline @key="@($"path-{item.Id}")"
                                                   class="tactical-map-link"
                                                   data-layer="@layer.Id"
+                                                  data-kind="@item.Kind"
                                                   data-active="@Pressed(IsEventOrLinkSelected(item))"
                                                   points="@FormatSvgPoints(pathPoints)"
                                                   fill="none"
-                                                  marker-end="url(#tactical-arrow)"
+                                                  marker-end="@(isPlayerTrail ? null : "url(#tactical-arrow)")"
                                                   vector-effect="non-scaling-stroke" />
                                     }
                                     else if (item.Position is { } toPos && item.LinkedEventId is { } linkedId
@@ -507,9 +509,9 @@
 
     private static string MarkerShortLabel(TacticalMapEvent item) => (item.Agent, item.Ability, item.Kind) switch
     {
+        (_, _, TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB) => item.Title,
         ({ Length: > 0 } agent, { Length: > 0 } ability, _) => $"{agent} · {ability}",
         ({ Length: > 0 } agent, _, TacticalMapMarkerKind.Rotation) => $"{agent} · Rotation",
-        ({ Length: > 0 } agent, _, TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB) => item.Title,
         ({ Length: > 0 } agent, _, _) => $"{agent} · {item.Title}",
         _ => item.Title
     };

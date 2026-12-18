@@ -53,9 +53,11 @@
 
     private static string FormatTime(long milliseconds)
     {
-        var minutes = milliseconds / 60000;
-        var seconds = milliseconds / 1000 % 60;
-        return string.Create(CultureInfo.InvariantCulture, $"{minutes}:{seconds:00}");
+        var sign = milliseconds < 0 ? "−" : "";
+        var abs = Math.Abs(milliseconds);
+        var minutes = abs / 60000;
+        var seconds = abs / 1000 % 60;
+        return string.Create(CultureInfo.InvariantCulture, $"{sign}{minutes}:{seconds:00}");
     }
 
     private static string KindLabel(ReplayFeedEventKind kind) => kind switch

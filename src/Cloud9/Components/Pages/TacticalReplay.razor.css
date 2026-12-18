@@ -1,7 +1,7 @@
 .replay-page {
     display: grid;
-    gap: var(--strat-space-4);
-    padding-block: var(--strat-space-4) var(--strat-space-8);
+    gap: var(--strat-space-3);
+    padding-block: var(--strat-space-3) var(--strat-space-6);
 }
 
 .replay-hero {
@@ -9,29 +9,23 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--strat-space-4);
-    padding: var(--strat-space-4);
+    gap: var(--strat-space-3);
+    padding: var(--strat-space-3) var(--strat-space-4);
     border: 1px solid color-mix(in srgb, var(--strat-color-interactive) 26%, var(--strat-color-border));
     border-radius: var(--strat-radius-panel);
     background: radial-gradient(circle at 8% 12%, color-mix(in srgb, var(--strat-color-interactive) 11%, transparent), transparent 55%),
         var(--strat-color-surface);
 }
 
-.replay-eyebrow {
-    color: var(--strat-color-interactive);
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+.replay-hero-title {
+    display: grid;
+    gap: 2px;
 }
 
 .replay-hero h1 {
-    font-size: var(--strat-text-page-size);
-    line-height: var(--strat-text-page-line);
+    font-size: 1.5rem;
+    line-height: 1.2;
     font-weight: 650;
-}
-
-.replay-subtitle {
-    color: var(--strat-color-text-muted);
-    max-inline-size: 62ch;
 }
 
 .replay-selectors {
@@ -70,10 +64,27 @@
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: var(--strat-space-3);
-    padding: var(--strat-space-3) var(--strat-space-4);
+    gap: var(--strat-space-2) var(--strat-space-3);
+    padding: var(--strat-space-2) var(--strat-space-4);
     border: 1px solid var(--strat-color-border);
     border-radius: var(--strat-radius-panel);
+}
+
+.replay-toggle {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    min-block-size: var(--strat-control-size);
+    padding-inline: 8px;
+    border: 1px solid var(--strat-color-border);
+    border-radius: var(--strat-radius-compact);
+    background: var(--strat-color-surface-raised);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.replay-toggle input {
+    accent-color: var(--strat-color-interactive);
 }
 
 .replay-play-btn {
