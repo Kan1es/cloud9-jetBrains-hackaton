@@ -580,3 +580,39 @@
 .tactical-map:fullscreen .tactical-map-viewport {
     block-size: max(18rem, calc(100dvh - 8rem));
 }
+
+.tactical-map {
+    --density-colors: #0284ff00, #0284ff99, #00e3c3ba, #ffd340d9, #ff4343f5;
+}
+
+.density-controls,
+.density-controls label,
+.density-scale {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.density-controls {
+    flex-wrap: wrap;
+    column-gap: 20px;
+    margin-bottom: 16px;
+    font-size: var(--strat-text-label-size);
+}
+
+.density-controls label {
+    cursor: pointer;
+    accent-color: var(--strat-color-interactive);
+}
+
+.density-scale {
+    margin-inline-start: auto;
+    font-family: var(--strat-font-mono);
+}
+
+.density-scale span {
+    width: min(9rem, 28cqw);
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(to right, var(--density-colors));
+}
