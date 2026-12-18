@@ -1,5 +1,12 @@
 @page "/tactical-replay"
+<PageTitle>Tactical Replay | STRAT//IQ</PageTitle>
+<h1>Tactical Replay</h1>
+<p>Demo · @Series · Session @Session · @Game · Round @Round · @Ms ms</p>
 
-<PageTitle>2D Tactical Replay | STRAT//IQ</PageTitle>
-
-<MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">2D Tactical Replay</MudText>
+@code {
+    [SupplyParameterFromQuery] public string Series { get; set; } = "demo-20261110";
+    [SupplyParameterFromQuery] public int Session { get; set; } = 1;
+    [SupplyParameterFromQuery] public string Game { get; set; } = "ascent-1";
+    [SupplyParameterFromQuery] public int Round { get; set; } = 3;
+    [SupplyParameterFromQuery] public int Ms { get; set; } = 8000;
+}

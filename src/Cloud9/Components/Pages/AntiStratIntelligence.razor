@@ -1,4 +1,6 @@
 @page "/anti-strat"
+@using Cloud9.Components.Evidence
+<EvidenceDrawer @ref="_drawer" />
 @using System.Globalization
 @using Cloud9.Components.Maps
 @using Cloud9.Scouting
@@ -147,6 +149,7 @@
                             <p>@finding.SuggestedResponse</p>
                         </div>
 
+                        <button class="scouting-locate-btn" @onclick="() => _drawer?.Show(finding)">View evidence</button>
                         <details class="scouting-evidence">
                             <summary>Evidence examples (@finding.Evidence.Count)</summary>
                             <ul>
@@ -181,6 +184,7 @@
 </div>
 
 @code {
+    private EvidenceDrawer? _drawer;
     private const string DefaultMapEventId = "b-place-molly";
 
     private TacticalMap? _tacticalMap;
