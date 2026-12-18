@@ -1,5 +1,28 @@
 @page "/player-analytics"
+@using Cloud9.Components.Players
+<PageTitle>Player Analytics | STRAT//IQ</PageTitle>
+<div class="analysis-page">
+    <small>DEMO DATA · PLAYER ANALYTICS</small>
+    <h1>Player Analytics</h1>
+    <div class="analysis-tools">
+        <label>Player<select @bind="_player">
+            @foreach (var name in Names) { <option>@name</option> }
+        </select></label>
+        <label>Map<select @bind="_map"><option>Ascent</option><option>Haven</option></select></label>
+        <label>Side<select @bind="_side"><option>Defense</option><option>Attack</option></select></label>
+        <label>Agent<select @bind="_agent">
+            <option>All</option>
+            @foreach (var agent in PlayerLine.Demo.Select(p => p.Agent).Distinct()) { <option>@agent</option> }
+        </select></label>
+    </div>
+    <div class="analysis-grid">
+        <PlayerSummary Name="@_player" Line="@Find(_player)" />
+    </div>
+</div>
 
-<PageTitle>Player Analytics Dashboard | STRAT//IQ</PageTitle>
-
-<MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">Player Analytics Dashboard</MudText>
+@code {
+    private static readonly string[] Names = PlayerLine.Demo.Select(p => p.Name).Distinct().ToArray();
+    private string _player = Names[0], _map = "Ascent", _side = "Defense", _agent = "All";
+    private PlayerLine? Find(string name) => PlayerLine.Demo.SingleOrDefault(p => p.Name == name
+        && p.Map == _map && p.Side == _side && (_agent == "All" || _agent == p.Agent));
+}

@@ -1,0 +1,18 @@
+<article class="strat-glass">
+    <h2>@Name</h2>
+    @if (Line is { } stats)
+    {
+        <p>@stats.Agent · @stats.Map · @stats.Side · @stats.Rounds rounds</p>
+        <strong>@(stats.Deaths == 0 ? "—" : ((double)stats.Kills / stats.Deaths).ToString("0.00")) K/D</strong>
+        <p>@stats.Kills kills · @stats.Deaths deaths</p>
+        <p>Opening kills · @stats.Entries</p>
+        <p>Clutches won · @(stats.Clutches?.ToString() ?? "Unavailable")</p>
+        <p>Survival · @(stats.Rounds - stats.Deaths) / @stats.Rounds rounds</p>
+        <p>Trade kills · @(stats.Trades?.ToString() ?? "Unavailable")</p>
+    }
+    else { <p>No rounds match these filters.</p> }
+</article>
+@code {
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public PlayerLine? Line { get; set; }
+}
