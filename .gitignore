@@ -3,3 +3,13 @@ obj/
 .idea/
 .vs/
 /src/Cloud9/data/grid/
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp/
+*.parquet
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
