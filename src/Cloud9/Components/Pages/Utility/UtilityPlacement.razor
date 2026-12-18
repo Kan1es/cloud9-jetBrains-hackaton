@@ -1,24 +1,48 @@
 @page "/utility-placement"
+@using System.Globalization
 @using Cloud9.Analytics.Utility.Queries
+@using Cloud9.Api.Endpoints.Utility
 @using Cloud9.Components.Maps
 @using Cloud9.Components.SetupLibrary
+@using Cloud9.Grid
 @using Cloud9.Ingestion.Abilities
 @using DuckDB.NET.Data
 @inject IWebHostEnvironment Environment
 @inject UtilityQueryService Queries
+@inject GridMatchQueries MatchQueries
+@inject GridReplayReader ReplayReader
+@inject IUtilityClusterProvider ClusterProvider
 @implements IDisposable
 @attribute [StreamRendering]
 
 <PageTitle>Utility Intelligence | STRAT//IQ</PageTitle>
 
 <div class="utility">
-    <header>
+    <header class="utility-hero strat-glass">
         <div>
-            <small>@(_casts is null ? "ASCENT" : _demo ? "ASCENT · DEMO DATA" : "ASCENT · GRID DATA")</small>
+            <small class="strat-number">@(_casts is null ? "STRAT//IQ · UTILITY" : _demo ? $"{CurrentMap.DisplayName.ToUpperInvariant()} · DEMO DATA" : $"STRAT//IQ · {CurrentMap.DisplayName.ToUpperInvariant()} · GRID DATA")</small>
             <MudText Typo="Typo.h4" HtmlTag="h1">Utility Intelligence</MudText>
+            <p class="utility-subtitle">Real cast coordinates, aim vectors, density heatmap, and DBSCAN spatial utility clusters from GRID feeds.</p>
         </div>
         <div class="utility-actions">
-            <button type="button" @onclick="LoadAsync" disabled="@_loading">Reload casts</button>
+            <label class="utility-scope-label">Match
+                <select value="@_selectedSeriesId" @onchange="ChangeSeriesAsync" disabled="@_loading">
+                    <option value="">All imported series</option>
+                    @foreach (var s in _localSeries)
+                    {
+                        <option value="@s.SeriesId">@(s.Team1.Name ?? "Team 1") vs @(s.Team2.Name ?? "Team 2") (@s.SeriesId)</option>
+                    }
+                </select>
+            </label>
+            <label class="utility-scope-label">Map
+                <select value="@_selectedMapId" @onchange="ChangeMapAsync" disabled="@_loading">
+                    @foreach (var mapId in _availableMaps)
+                    {
+                        <option value="@mapId">@FormatMap(mapId)</option>
+                    }
+                </select>
+            </label>
+            <button type="button" @onclick="LoadAsync" disabled="@_loading">Reload</button>
             <button type="button" @onclick="Reset" disabled="@(_loading || !_filters.Any(f => f.Value.Length > 0))">Reset filters</button>
         </div>
     </header>
@@ -29,13 +53,13 @@
     }
     else if (_loading || _casts is null)
     {
-        <div role="status">Loading ability casts…</div>
+        <div role="status">Loading real GRID ability casts &amp; spatial clusters…</div>
     }
     else
     {
         @if (_hasMore)
         {
-            <p class="utility-coverage">Showing up to @CastLimit recent casts with coordinates. Filters apply to this selection.</p>
+            <p class="utility-coverage">Showing up to @CastLimit casts with coordinates for @CurrentMap.DisplayName (plus @_clusterCount spatial DBSCAN clusters).</p>
         }
         <div class="filters" role="group" aria-label="Filter ability casts">
             @foreach (var filter in _filters)
@@ -58,22 +82,38 @@
         }
         else
         {
-            <TacticalMap Title="Cast positions" MapLabel="@($"Ascent · {_events.Length} of {_casts.Length} casts")"
-                         AspectRatio="@ValorantMapCatalog.Ascent.AspectRatio" Layers="_layers">
+            <TacticalMap @key="@($"{_selectedSeriesId}-{_selectedMapId}")"
+                         Title="Cast positions & spatial clusters"
+                         MapLabel="@($"{CurrentMap.DisplayName} · {_events.Length} casts · {_clusterCount} clusters")"
+                         AspectRatio="@CurrentMap.AspectRatio"
+                         Layers="_layers">
                 <MapArtwork>
-                    <ValorantMapArtwork Map="@ValorantMapCatalog.Ascent" ShowCallouts="true" />
+                    <ValorantMapArtwork Map="@CurrentMap" ShowCallouts="true" />
                 </MapArtwork>
             </TacticalMap>
         }
     }
 </div>
 
-<SetupLibrary />
+@if (_demo)
+{
+    <SetupLibrary />
+}
 
 @code {
     private const int CastLimit = 500;
-    private static ValorantMapDefinition Map => ValorantMapCatalog.Ascent;
+    [SupplyParameterFromQuery(Name = "seriesId")] public string? QuerySeriesId { get; set; }
+    [SupplyParameterFromQuery(Name = "map")] public string? QueryMap { get; set; }
+
     private readonly CancellationTokenSource _lifetime = new();
+    private IReadOnlyList<GridLocalSeries> _localSeries = [];
+    private IReadOnlyList<string> _availableMaps = ["ascent"];
+    private string _selectedSeriesId = "";
+    private string _selectedMapId = "ascent";
+    private bool _initializedScope;
+
+    private ValorantMapDefinition CurrentMap =>
+        ValorantMapCatalog.TryGet(_selectedMapId, out var map) && map is not null ? map : ValorantMapCatalog.Ascent;
 
     private sealed record Filter(string Label, Func<MapCast, string> Read)
     {
@@ -96,13 +136,68 @@
 
     private MapCast[]? _casts;
     private TacticalMapEvent[] _events = [];
+    private TacticalMapEvent[] _clusterEvents = [];
     private TacticalMapLayer[] _layers = [];
+    private int _clusterCount;
     private bool _failed;
     private bool _loading;
     private bool _demo;
     private bool _hasMore;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_initializedScope)
+        {
+            _initializedScope = true;
+            try
+            {
+                _localSeries = MatchQueries.ListLocalSeries(ReplayReader, _lifetime.Token);
+                var maps = MatchQueries.ListUtilityMaps(_lifetime.Token)
+                    .Where(m => ValorantMapCatalog.TryGet(m, out _))
+                    .Select(m => m.ToLowerInvariant())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                if (maps.Length > 0)
+                {
+                    _availableMaps = maps;
+                }
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DuckDBException)
+            {
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(QuerySeriesId))
+        {
+            _selectedSeriesId = QuerySeriesId.Trim();
+        }
+        if (!string.IsNullOrWhiteSpace(QueryMap) && ValorantMapCatalog.TryGet(QueryMap.Trim(), out _))
+        {
+            _selectedMapId = QueryMap.Trim().ToLowerInvariant();
+            if (!_availableMaps.Contains(_selectedMapId, StringComparer.OrdinalIgnoreCase))
+            {
+                _availableMaps = [.. _availableMaps, _selectedMapId];
+            }
+        }
+        else if (!_availableMaps.Contains(_selectedMapId, StringComparer.OrdinalIgnoreCase) && _availableMaps.Count > 0)
+        {
+            _selectedMapId = _availableMaps[0];
+        }
+
+        await LoadAsync();
+    }
+
+    private Task ChangeSeriesAsync(ChangeEventArgs args)
+    {
+        _selectedSeriesId = args.Value?.ToString() ?? "";
+        return LoadAsync();
+    }
+
+    private Task ChangeMapAsync(ChangeEventArgs args)
+    {
+        _selectedMapId = args.Value?.ToString() ?? "ascent";
+        return LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -111,18 +206,37 @@
         var token = _lifetime.Token;
         try
         {
-            var imported = await Task.Run(() => Queries.ListCasts(new() { Map = Map.Id, HasPosition = true },
-                CastLimit, 0, requireRound: false, token), token);
+            var filter = new UtilityFilter
+            {
+                SeriesId = string.IsNullOrWhiteSpace(_selectedSeriesId) ? null : _selectedSeriesId,
+                Map = CurrentMap.Id,
+                HasPosition = true
+            };
+
+            var imported = await Task.Run(() => Queries.ListCasts(filter, CastLimit, 0, requireRound: false, token), token);
             _hasMore = imported.HasMore;
-            _demo = imported.Items.Count == 0;
+            _demo = imported.Items.Count == 0 && string.IsNullOrWhiteSpace(_selectedSeriesId) && CurrentMap.Id == "ascent";
             _casts = _demo
                 ? (await MockUtilityApi.GetCastsAsync(Environment.WebRootPath, token)).Select(cast => new MapCast(
                     cast.Id, cast.Agent, cast.Ability, cast.Side, cast.Player, cast.Round, cast.Seconds * 1000L,
                     cast.Quality, new(cast.X, cast.Y, cast.Quality != "ok"), null, null)).ToArray()
-                : imported.Items.Select(Project).OfType<MapCast>().ToArray();
-            foreach (var filter in _filters)
+                : imported.Items.Select(cast => Project(cast, CurrentMap)).OfType<MapCast>().ToArray();
+
+            _clusterEvents = [];
+            _clusterCount = 0;
+            if (!_demo && imported.Items.Count > 0)
             {
-                if (!_casts.Any(cast => filter.Read(cast) == filter.Value)) filter.Value = "";
+                var clusters = await ClusterProvider.ListAsync(filter, 40, 0, token);
+                _clusterEvents = clusters.Items
+                    .Select(c => ProjectCluster(c, CurrentMap))
+                    .OfType<TacticalMapEvent>()
+                    .ToArray();
+                _clusterCount = _clusterEvents.Length;
+            }
+
+            foreach (var f in _filters)
+            {
+                if (!_casts.Any(cast => f.Read(cast) == f.Value)) f.Value = "";
             }
             ApplyFilters();
         }
@@ -145,10 +259,19 @@
             .OrderBy(c => c.TimeMs)
             .Select(c => new TacticalMapEvent(c.Id, $"{c.Agent} · {c.Ability}",
                 $"{c.Player} · {c.Side} · {FormatTime(c.TimeMs)}",
-                $"Round {c.Round?.ToString() ?? "unknown"} · Quality: {c.Quality}", c.Position,
+                $"Round {c.Round?.ToString(CultureInfo.InvariantCulture) ?? "unknown"} · Quality: {c.Quality}", c.Position,
                 TacticalMapMarkerKind.AbilityCast, c.Agent, c.Ability, c.World, CastHeadingDegrees: c.Heading))
             .ToArray();
-        _layers = [new("ability-casts", "Ability casts", _events, TacticalMapMarkerKind.AbilityCast)];
+
+        var layers = new List<TacticalMapLayer>
+        {
+            new("ability-casts", "Ability casts", _events, TacticalMapMarkerKind.AbilityCast)
+        };
+        if (_clusterEvents.Length > 0)
+        {
+            layers.Add(new("ability-placements", "Spatial clusters", _clusterEvents, TacticalMapMarkerKind.AbilityPlacement));
+        }
+        _layers = [.. layers];
     }
 
     private void Reset()
@@ -160,21 +283,47 @@
         ApplyFilters();
     }
 
-    private static MapCast? Project(UtilityCast cast)
+    private static MapCast? Project(UtilityCast cast, ValorantMapDefinition map)
     {
         if (cast.Position is not { } coordinate
-            || !Map.TryWorldToNormalized(coordinate.X, coordinate.Y, cast.IsEstimatedPosition, out var position))
+            || !map.TryWorldToNormalized(coordinate.X, coordinate.Y, cast.IsEstimatedPosition, out var position))
         {
             return null;
         }
 
-        var world = new ValorantWorldPosition(coordinate.X, coordinate.Y);
+        var world = new ValorantWorldPosition(coordinate.X, coordinate.Y, coordinate.Z);
         var side = cast.Side?.ToLowerInvariant() switch { "attacker" => "Attack", "defender" => "Defense", _ => "Unknown" };
-        var heading = cast.View is { } view ? Map.ProjectHeading(world, view.X, view.Y) : null;
+        var heading = cast.View is { } view ? map.ProjectHeading(world, view.X, view.Y) : null;
         return new($"{cast.SeriesId}/{cast.Session}/{cast.GameId}/{cast.Id}", cast.Agent ?? "Unknown",
             cast.AbilityName ?? cast.AbilityId ?? "Unknown", side, cast.PlayerName ?? cast.PlayerId ?? "Unknown",
             cast.RoundNumber, cast.RoundTimeMs, cast.Quality, position!, world, heading);
     }
+
+    private static TacticalMapEvent? ProjectCluster(UtilityCluster cluster, ValorantMapDefinition map)
+    {
+        if (!map.TryWorldToNormalized(cluster.Centroid.X, cluster.Centroid.Y, isEstimated: true, out var pos) || pos is null)
+        {
+            return null;
+        }
+        var world = new ValorantWorldPosition(cluster.Centroid.X, cluster.Centroid.Y);
+        var abilityLabel = string.IsNullOrWhiteSpace(cluster.AbilityId)
+            ? "Cluster"
+            : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(cluster.AbilityId.Replace('-', ' '));
+        return new TacticalMapEvent(
+            $"cluster-{cluster.Id}",
+            $"{cluster.Agent ?? "Agent"} · {abilityLabel}",
+            $"{cluster.CastCount} casts · {cluster.RoundCount} rounds",
+            $"DBSCAN spatial cluster on {cluster.Map}: {cluster.CastCount} casts across {cluster.RoundCount} rounds.",
+            pos,
+            TacticalMapMarkerKind.AbilityPlacement,
+            cluster.Agent,
+            abilityLabel,
+            world,
+            AreaRadius: 0.038);
+    }
+
+    private static string FormatMap(string map) =>
+        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(map.Trim().ToLowerInvariant());
 
     private static string FormatTime(long? timeMs) => timeMs is { } time
         ? $"{(time < 0 ? "−" : "")}{TimeSpan.FromMilliseconds(time).Duration():m\\:ss}"

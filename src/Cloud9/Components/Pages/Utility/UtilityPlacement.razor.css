@@ -19,9 +19,29 @@ small {
     letter-spacing: .08em;
 }
 
+.utility-hero {
+    padding: 16px 20px;
+    border: 1px solid var(--strat-color-border);
+    border-radius: var(--strat-radius-panel);
+}
+
+.utility-subtitle {
+    margin: 4px 0 0;
+    color: var(--strat-color-text-muted);
+    font-size: .875rem;
+}
+
+.utility-scope-label {
+    display: grid;
+    gap: 4px;
+    font-size: .75rem;
+    color: var(--strat-color-text-muted);
+}
+
 .utility-actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: end;
     gap: 8px;
 }
 
