@@ -128,7 +128,7 @@ public sealed class PlayerReportApiTests
         return app;
     }
 
-    private static void WriteSeries(GridFixture fixture)
+    internal static void WriteSeries(GridFixture fixture)
     {
         var game = Entity("game", "g", new { map = new { name = "ascent" } });
         var player = Entity("player", "p", new { teamId = "a" });
