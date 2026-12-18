@@ -34,7 +34,16 @@
                 <div class="tactical-map-viewport" data-map-viewport tabindex="0" role="region"
                      aria-label="Map view. Use plus and minus to zoom, arrow keys to pan, and zero to reset.">
                     <div class="tactical-map-scene" data-map-scene data-has-selection="@Pressed(HasSelection)" style="@SceneStyle">
-                        <div class="tactical-map-artwork" aria-hidden="true">@MapArtwork</div>
+                        <div class="tactical-map-artwork" aria-hidden="true">
+                            @if (MapArtwork is null)
+                            {
+                                <TrainingSchematic />
+                            }
+                            else
+                            {
+                                @MapArtwork
+                            }
+                        </div>
 
                         <svg class="tactical-map-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                             <defs>
@@ -112,13 +121,18 @@
                                             data-related="@Pressed(IsEventOrLinkSelected(item))"
                                             style="@PositionStyle(position)"
                                             aria-label="@($"{item.Title}, {item.Context}, {PositionSourceLabel(item)}")"
-                                            aria-pressed="@Pressed(isItemSelected)" title="@item.Title"
+                                            aria-pressed="@Pressed(isItemSelected)"
                                             @onclick="() => SelectEventAsync(item)">
                                         @if (isItemSelected)
                                         {
                                             <span class="tactical-map-pulse" aria-hidden="true"></span>
                                         }
                                         <span class="tactical-map-pin-label" aria-hidden="true">@MarkerShortLabel(item)</span>
+                                        <span class="map-tooltip" aria-hidden="true">
+                                            <strong>@item.Title</strong>
+                                            <span>@item.Context</span>
+                                            <span>@PositionSourceLabel(item)</span>
+                                        </span>
                                         <span class="tactical-map-pin" aria-hidden="true">
                                             @RenderMarkerIcon(item.Kind)
                                         </span>

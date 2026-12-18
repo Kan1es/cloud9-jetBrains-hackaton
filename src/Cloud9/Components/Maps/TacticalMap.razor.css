@@ -239,7 +239,7 @@
     block-size: 2rem;
     border-radius: 50%;
     transform: translate(-50%, -50%) scale(calc(1 / var(--map-zoom, 1)));
-    transition: transform var(--strat-motion-feedback), opacity var(--strat-motion-feedback);
+    transition: opacity var(--strat-motion-feedback);
 }
 
 .tactical-map-scene[data-has-selection="true"] .tactical-map-marker:not([data-related="true"]) {
@@ -276,10 +276,41 @@
     transition: opacity var(--strat-motion-feedback);
 }
 
-.tactical-map-marker[aria-pressed="true"] .tactical-map-pin-label,
-.tactical-map-marker:hover .tactical-map-pin-label,
-.tactical-map-marker:focus-visible .tactical-map-pin-label {
+.tactical-map-marker[aria-pressed="true"]:not([data-tooltip]) .tactical-map-pin-label {
     opacity: 1;
+}
+
+.tactical-map-marker[data-tooltip] {
+    z-index: 4;
+    opacity: 1 !important;
+}
+
+.map-tooltip {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(calc(-50% + var(--tooltip-shift, 0px)));
+    width: max-content;
+    max-width: min(16rem, 95cqw);
+    padding: 8px 12px;
+    pointer-events: none;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border-radius: 6px;
+    background: light-dark(white, #080f1c);
+    border: 1px solid var(--map-signal);
+    color: var(--strat-color-heading);
+    font: 500 0.75rem / 1.5 var(--strat-font-ui);
+}
+
+[data-tooltip] .map-tooltip {
+    display: grid;
+}
+
+[data-tooltip="below"] .map-tooltip {
+    bottom: auto;
+    top: calc(100% + 8px);
 }
 
 .tactical-map-pulse {
