@@ -87,6 +87,10 @@
         </div>
     </header>
 
+    <div class="analysis-page">
+        <Cloud9.Components.Filters.SavedFilters Scope="scouting" Values="@(new[] {_perspective, _priorityFilter?.ToString() ?? "All", _showCallouts.ToString()})"
+            Valid="ValidPreset" Apply="Restore" />
+    </div>
     <Cloud9.Components.GamePlan.GamePlan @ref="_plan" />
     <div class="scouting-workspace">
         <div class="scouting-map-pane">
@@ -201,6 +205,14 @@
     private bool _showCallouts = true;
     private string? _selectedMapEventId = DefaultMapEventId;
 
+    private static bool ValidPreset(string[] v) => v.Length == 3 && v[0] is "self" or "opponent"
+        && v[1] is "High" or "Medium" or "All" && bool.TryParse(v[2], out _);
+    private void Restore(string[] v)
+    {
+        _perspective = v[0];
+        _priorityFilter = v[1] == "All" ? null : Enum.Parse<ScoutingPriority>(v[1]);
+        _showCallouts = bool.Parse(v[2]);
+    }
     private string _perspective = "opponent";
     private OpponentScoutingReport Report => DemoScouting.Get(_perspective == "self");
 

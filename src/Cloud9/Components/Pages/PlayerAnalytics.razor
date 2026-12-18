@@ -19,6 +19,8 @@
             @foreach (var agent in PlayerLine.Demo.Select(p => p.Agent).Distinct()) { <option>@agent</option> }
         </select></label>
     </div>
+    <Cloud9.Components.Filters.SavedFilters Scope="players" Values="@(new[] {_player, _second, _map, _side, _agent})"
+        Valid="ValidPreset" Apply="Restore" />
     <div class="analysis-grid">
         <PlayerSummary Name="@_player" Line="@Find(_player)" />
         @if (_second.Length > 0) { <PlayerSummary Name="@_second" Line="@Find(_second)" /> }
@@ -39,6 +41,10 @@
 </div>
 
 @code {
+    private static bool ValidPreset(string[] v) => v.Length == 5 && Names.Contains(v[0])
+        && (v[1] == "" || Names.Contains(v[1]) && v[0] != v[1]) && v[2] is "Ascent" or "Haven"
+        && v[3] is "Attack" or "Defense" && (v[4] == "All" || PlayerLine.Demo.Any(p => p.Agent == v[4]));
+    private void Restore(string[] v) => (_player, _second, _map, _side, _agent) = (v[0], v[1], v[2], v[3], v[4]);
     private string _second = "";
     private void ClearComparison() => _second = "";
     private static readonly string[] Names = PlayerLine.Demo.Select(p => p.Name).Distinct().ToArray();
