@@ -1,5 +1,24 @@
 @page "/strategy-recognition"
-
-<PageTitle>Automatic Strategy Recognition | STRAT//IQ</PageTitle>
-
-<MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">Automatic Strategy Recognition</MudText>
+@using Cloud9.Components.Strategies
+<PageTitle>Strategy Library | STRAT//IQ</PageTitle>
+<div class="analysis-page">
+    <small>ASCENT · ATTACK · DEMO DATA</small>
+    <h1>Strategy Library</h1>
+    <p>Inferred from approach routes and plant timing. Outcomes include known results only.</p>
+    <div class="analysis-grid">
+        @foreach (var entry in StrategyCard.Demo)
+        {
+            <article class="strat-glass">
+                <small>Inferred pattern</small>
+                <h2>@entry.StrategyId</h2>
+                <strong>@entry.Frequency</strong> · @entry.ObservedRounds / @entry.EligibleRounds rounds
+                <p>Wins · @entry.Results</p>
+                <p>Average timing · @entry.Timing</p>
+                @foreach (var example in entry.Evidence)
+                {
+                    <a href="@example.ReplayUrl">Replay · @example.Type</a>
+                }
+            </article>
+        }
+    </div>
+</div>
