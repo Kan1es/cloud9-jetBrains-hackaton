@@ -18,6 +18,7 @@
                            aria-label="Toggle navigation"
                            aria-controls="main-sidebar"
                            aria-expanded="@(_sidebarOpen ? "true" : "false")" />
+            <MudButton OnClick="OpenCommands" Color="Color.Inherit">Ctrl K</MudButton>
             <MudText Typo="Typo.h6" HtmlTag="span" Class="ml-2">Cloud9</MudText>
         </MudAppBar>
 
@@ -63,6 +64,7 @@
             </MudFocusTrap>
         </MudDrawer>
 
+        <Cloud9.Components.CommandPalette.CommandPalette />
         <MudMainContent>
             <main class="workspace-content" inert="@IsMobileNavigationOpen">
                 @Body
@@ -77,7 +79,9 @@
     <span class="dismiss">🗙</span>
 </div>
 
+@inject IJSRuntime JS
 @code {
+    private async Task OpenCommands() => await JS.InvokeVoidAsync("stratCommands");
     private const Breakpoint SidebarBreakpoint = Breakpoint.Md;
 
     private MudIconButton? _navigationToggle;

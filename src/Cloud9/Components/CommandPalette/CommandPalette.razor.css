@@ -1,0 +1,15 @@
+dialog {
+    position: fixed;
+    margin: auto;
+    width: min(94vw, 480px);
+    padding: 18px;
+    background: var(--strat-color-surface);
+    color: var(--strat-color-text);
+    border: 1px solid var(--strat-color-border);
+    border-radius: 18px;
+}
+dialog::backdrop { background: #04152c88; backdrop-filter: blur(6px); }
+input, a, button { padding: 10px; color: inherit; border-radius: 8px; }
+input { width: 100%; background: var(--strat-color-surface-raised); }
+a:not([hidden]) { display: block; }
+a:hover, a:focus { background: var(--strat-color-surface-selected); }
