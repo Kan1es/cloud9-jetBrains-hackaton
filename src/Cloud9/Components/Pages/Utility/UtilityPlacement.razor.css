@@ -1,0 +1,66 @@
+.utility {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding-block: 24px;
+}
+
+header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+small {
+    color: var(--strat-color-interactive);
+    font: 600 .75rem var(--strat-font-mono);
+    letter-spacing: .08em;
+}
+
+.filters, [role="status"], [role="alert"] {
+    padding: 16px;
+    background: var(--strat-color-surface);
+    border: 1px solid var(--strat-color-border);
+    border-radius: 12px;
+}
+
+.filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+    gap: 12px;
+}
+
+label {
+    display: grid;
+    gap: 6px;
+    font-size: .8125rem;
+    color: var(--strat-color-text-muted);
+}
+
+select, button {
+    min-width: 0;
+    height: 40px;
+    padding-inline: 10px;
+    border: 1px solid var(--strat-color-border-control);
+    border-radius: var(--strat-radius-control);
+    background: var(--strat-color-background);
+    color: var(--strat-color-heading);
+    font: 500 .875rem var(--strat-font-ui);
+    cursor: pointer;
+}
+
+select:focus-visible, button:focus-visible {
+    outline: 2px solid var(--strat-color-interactive);
+    outline-offset: 2px;
+}
+
+select:hover, button:enabled:hover {
+    border-color: var(--strat-color-interactive);
+}
+
+button:disabled {
+    opacity: .55;
+    cursor: default;
+}
