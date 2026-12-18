@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Cloud9.AI.Validation;
 using Microsoft.Extensions.Options;
 
 namespace Cloud9.AI;
@@ -22,10 +23,11 @@ internal sealed class OllamaEvidenceModel(HttpClient http, IOptions<LocalScoutin
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["id", "evidenceIds"],
+                "required": ["id", "evidenceIds", "supportingRounds"],
                 "properties": {
                   "id": { "type": "string" },
-                  "evidenceIds": { "type": "array", "items": { "type": "string" } }
+                  "evidenceIds": { "type": "array", "items": { "type": "string" } },
+                  "supportingRounds": { "type": "integer", "minimum": 1 }
                 }
               }
             }
@@ -48,7 +50,7 @@ internal sealed class OllamaEvidenceModel(HttpClient http, IOptions<LocalScoutin
             messages = new[]
             {
                 new { role = "system", content = "Prioritize the supplied VALORANT scouting recommendations by usefulness. "
-                    + "Return every id exactly once in priority order, with exactly its supplied evidenceIds." },
+                    + "Return every id exactly once in priority order. Copy its evidenceIds and supportingRounds exactly." },
                 new { role = "user", content = JsonSerializer.Serialize(candidates, JsonSerializerOptions.Web) }
             }
         }, token);

@@ -16,7 +16,8 @@ public sealed class EvidenceRecommendationTests
     {
         var report = Report();
         using var handler = new ModelHandler("""
-            { "order": [{ "id":"r2", "evidenceIds":["/second"] }, { "id":"r1", "evidenceIds":["/first"] }] }
+            { "order": [{ "id":"r2", "evidenceIds":["/second"], "supportingRounds":1 },
+                { "id":"r1", "evidenceIds":["/first"], "supportingRounds":1 }] }
             """);
         using var http = Client(handler);
         var result = await Service(http).PrioritizeAsync(report, default);
@@ -27,10 +28,12 @@ public sealed class EvidenceRecommendationTests
     }
 
     [Theory]
-    [InlineData(true, "{\"order\":[{\"id\":\"r2\",\"evidenceIds\":[\"/first\"]},{\"id\":\"r1\",\"evidenceIds\":[\"/second\"]}]}")]
-    [InlineData(true, "{\"order\":[{\"id\":\"r2\",\"evidenceIds\":[\"/invented\"]},{\"id\":\"r1\",\"evidenceIds\":[\"/first\"]}]}")]
-    [InlineData(true, "{\"order\":[{\"id\":\"r2\",\"evidenceIds\":[\"/second\"],\"wins\":999},{\"id\":\"r1\",\"evidenceIds\":[\"/first\"]}]}")]
-    [InlineData(true, "{\"order\":[{\"id\":\"r3\",\"evidenceIds\":[\"/second\"]},{\"id\":\"r1\",\"evidenceIds\":[\"/first\"]}]}")]
+    [InlineData(true, "{\"order\":[{\"id\":\"r2\",\"evidenceIds\":[\"/first\"],\"supportingRounds\":1},{\"id\":\"r1\",\"evidenceIds\":[\"/second\"],\"supportingRounds\":1}]}")]
+    [InlineData(true, "{\"order\":[{\"id\":\"r2\",\"evidenceIds\":[\"/invented\"],\"supportingRounds\":1},{\"id\":\"r1\",\"evidenceIds\":[\"/first\"],\"supportingRounds\":1}]}")]
+    [InlineData(true, "{\"order\":[{\"id\":\"r2\",\"evidenceIds\":[\"/second\"],\"supportingRounds\":99},{\"id\":\"r1\",\"evidenceIds\":[\"/first\"],\"supportingRounds\":1}]}")]
+    [InlineData(true, "{\"order\":[{\"id\":\"r3\",\"evidenceIds\":[\"/second\"],\"supportingRounds\":1},{\"id\":\"r1\",\"evidenceIds\":[\"/first\"],\"supportingRounds\":1}]}")]
+    [InlineData(true, "{\"order\":[{\"id\":\"r2\",\"evidenceIds\":[\"/second\"],\"supportingRounds\":\"1\"},{\"id\":\"r1\",\"evidenceIds\":[\"/first\"],\"supportingRounds\":1}]}")]
+    [InlineData(true, "invalid")]
     [InlineData(true, null)]
     [InlineData(false, null)]
     public async Task FallsBackWhenDisabledUnavailableOrInvalid(bool configured, string? content)

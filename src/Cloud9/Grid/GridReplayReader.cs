@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 
 namespace Cloud9.Grid;
@@ -39,6 +40,21 @@ internal sealed class GridReplayReader(GridRoundExtractor extractor, IOptions<Gr
             {
                 yield return round;
             }
+        }
+    }
+
+    internal async Task<string?> ReadFeedVersionAsync(string seriesId, CancellationToken token)
+    {
+        if (FindFeed(seriesId) is not { } path) return null;
+        try
+        {
+            await using var file = new FileStream(Path.Combine(options.Value.DataPath, path), FileMode.Open,
+                FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            return Convert.ToHexString(await SHA256.HashDataAsync(file, token));
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
         }
     }
 }

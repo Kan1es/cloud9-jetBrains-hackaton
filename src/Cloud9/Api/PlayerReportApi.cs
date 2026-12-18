@@ -2,9 +2,12 @@ using Cloud9.AI;
 using Cloud9.Analytics.Operator.Tracking;
 using Cloud9.Analytics.Players.Advanced;
 using Cloud9.Analytics.Players.Performance;
+using Cloud9.Analytics.Replay.Cache;
 using Cloud9.Analytics.Replay.Frames;
 using Cloud9.Analytics.Reports;
+using Cloud9.Analytics.Reports.HistoricalCounters;
 using Cloud9.Analytics.Strategies.Aggregation;
+using Cloud9.Analytics.Strategies.Drift;
 using Cloud9.Analytics.Strategies.Features;
 using Cloud9.Analytics.Strategies.Zones;
 using Cloud9.Api.Endpoints.Players;
@@ -25,8 +28,11 @@ internal static class PlayerReportApi
         services.AddSingleton<TradeClutchService>();
         services.AddSingleton<PatternEvidenceService>();
         services.AddSingleton<AntiStratReportService>();
+        services.AddSingleton<HistoricalCounterService>();
         services.AddSingleton<ReplayFrameGenerator>();
+        services.AddSingleton<ReplayFrameCache>();
         services.AddSingleton<StrategyAggregationService>();
+        services.AddSingleton<StrategyDriftService>();
         services.AddSingleton<ZoneMappingService>();
         services.AddOptions<LocalScoutingOptions>().BindConfiguration("ScoutingAI");
         services.AddHttpClient<OllamaEvidenceModel>(http =>

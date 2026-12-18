@@ -1,3 +1,4 @@
+using Cloud9.Analytics.Replay.Cache;
 using Cloud9.Analytics.Replay.Frames;
 using Cloud9.Grid;
 
@@ -11,10 +12,10 @@ internal static class ReplayRoundEndpoints
         replay.MapGet("/rounds", GetRoundsAsync);
         var round = replay.MapGroup("/{session:int}/{gameId}/{roundId}");
         round.MapGet("/keyframes", (string seriesId, int session, string gameId, string roundId,
-            ReplayFrameGenerator generator, CancellationToken token) =>
+            ReplayFrameCache generator, CancellationToken token) =>
             GetRoundAsync(new(seriesId, session, gameId, roundId), generator, round => round.Keyframes, token));
         round.MapGet("/timeline", (string seriesId, int session, string gameId, string roundId,
-            ReplayFrameGenerator generator, CancellationToken token) =>
+            ReplayFrameCache generator, CancellationToken token) =>
             GetRoundAsync(new(seriesId, session, gameId, roundId), generator, round => round.Timeline, token));
     }
 
@@ -43,7 +44,7 @@ internal static class ReplayRoundEndpoints
         return Results.Ok(rounds);
     }
 
-    private static async Task<IResult> GetRoundAsync<T>(ReplayRoundKey key, ReplayFrameGenerator generator,
+    private static async Task<IResult> GetRoundAsync<T>(ReplayRoundKey key, ReplayFrameCache generator,
         Func<RoundReplay, IReadOnlyList<T>> items, CancellationToken token)
     {
         if (!GridReplayReader.IsSeriesId(key.SeriesId) || key.Session < 1

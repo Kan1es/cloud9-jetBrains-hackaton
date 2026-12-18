@@ -1,5 +1,6 @@
 using Cloud9.AI;
 using Cloud9.Analytics.Reports;
+using Cloud9.Analytics.Reports.HistoricalCounters;
 using Cloud9.Grid;
 
 namespace Cloud9.Api.Endpoints.Reports;
@@ -15,6 +16,24 @@ internal static class ScoutingReportEndpoints
         reports.MapGet("/recommendations", (string? seriesId, string? teamId, string? map, GridReplayReader replay,
             AntiStratReportService reports, EvidenceRecommendationService recommendations, CancellationToken token) =>
             GetReportAsync(seriesId, teamId, map, replay, reports, recommendations, recommendationsOnly: true, token));
+        reports.MapGet("/historical-counters", GetHistoricalCountersAsync);
+    }
+
+    private static async Task<IResult> GetHistoricalCountersAsync(string? seriesIds, string? opponentId, string? map,
+        string? side, string? strategyId, DateTimeOffset? before, GridReplayReader replay, HistoricalCounterService service,
+        CancellationToken token)
+    {
+        var candidates = seriesIds?.Split(',', StringSplitOptions.TrimEntries) ?? [];
+        if (candidates.Length is < 1 or > 4 || candidates.Any(id => !GridReplayReader.IsSeriesId(id))
+            || string.IsNullOrWhiteSpace(opponentId) || string.IsNullOrWhiteSpace(map) || string.IsNullOrWhiteSpace(strategyId)
+            || (!string.Equals(side, "attacker", StringComparison.OrdinalIgnoreCase) && !string.Equals(side, "defender", StringComparison.OrdinalIgnoreCase))
+            || before is null)
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest,
+                title: "Use one to four comma-separated seriesIds, an opponentId, map, side, strategyId and before timestamp");
+
+        if (candidates.Any(id => replay.FindFeed(id) is null))
+            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "GRID event file not found");
+        return Results.Ok(await service.FindAsync(new(candidates, opponentId, map, side!, strategyId, before.Value), token));
     }
 
     private static async Task<IResult> GetReportAsync(string? seriesId, string? teamId, string? map,
