@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Cloud9.Components.Maps;
 
-public readonly record struct ValorantWorldPosition(double X, double Y)
+public readonly record struct ValorantWorldPosition(double X, double Y, double? Z = null)
 {
     public string FormatCoordinates() => string.Create(CultureInfo.InvariantCulture, $"X {X:0} · Y {Y:0}");
 }

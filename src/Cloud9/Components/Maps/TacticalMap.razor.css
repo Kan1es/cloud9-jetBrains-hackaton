@@ -611,3 +611,24 @@
 .tactical-map:fullscreen .tactical-map-viewport {
     block-size: max(18rem, calc(100dvh - 8rem));
 }
+
+.cast-heading {
+    position: absolute;
+    inset: -6px;
+    pointer-events: none;
+}
+
+.cast-heading::before {
+    content: "";
+    position: absolute;
+    left: calc(50% - 5px);
+    border-inline: 5px solid transparent;
+    border-bottom: 8px solid var(--map-signal);
+    filter: drop-shadow(0 1px 2px #071020);
+}
+
+[data-source="Estimated"] .tactical-map-pin,
+[data-source="Estimated"] .tactical-map-legend-icon {
+    border-width: 2px;
+    border-radius: 5px;
+}

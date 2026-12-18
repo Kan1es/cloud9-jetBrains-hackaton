@@ -28,7 +28,9 @@ public sealed record TacticalMapEvent(
     ValorantWorldPosition? WorldPosition = null,
     string? LinkedEventId = null,
     double? AreaRadius = null,
-    IReadOnlyList<TacticalMapPosition>? Path = null);
+    IReadOnlyList<TacticalMapPosition>? Path = null,
+    // Clockwise from the top of the rendered artwork.
+    double? CastHeadingDegrees = null);
 
 // Positions are normalized from the top-left corner of the artwork to its bottom-right corner.
 public sealed record TacticalMapPosition(double X, double Y, bool IsEstimated = false);
