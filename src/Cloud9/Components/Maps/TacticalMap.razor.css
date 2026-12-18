@@ -577,6 +577,9 @@
     border-radius: 0;
 }
 
+.tactical-map:fullscreen .tactical-map-inspector { display: none; }
+.tactical-map:fullscreen .tactical-map-workspace { grid-template-columns: minmax(0, 1fr); }
+
 .tactical-map:fullscreen .tactical-map-viewport {
     block-size: max(18rem, calc(100dvh - 8rem));
 }
