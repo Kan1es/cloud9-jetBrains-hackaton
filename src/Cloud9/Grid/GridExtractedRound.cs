@@ -13,7 +13,9 @@ internal sealed record GridExtractedRound(
     GridEventReference? Ended,
     string? WinnerTeamId,
     ImmutableArray<GridKill> Kills,
-    ImmutableArray<GridAbilityCast> Casts);
+    ImmutableArray<GridAbilityCast> Casts,
+    int Session,
+    bool? SessionValid);
 
 internal readonly record struct GridEventReference(string Id, GridEventCursor Cursor);
 

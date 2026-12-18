@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Cloud9.Tests" />
     <PackageReference Include="DuckDB.NET.Data.Full" Version="2.0.1" />
     <PackageReference Include="MudBlazor" Version="9.15.0" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
