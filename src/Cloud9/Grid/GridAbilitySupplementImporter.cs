@@ -39,7 +39,8 @@ internal sealed class GridAbilitySupplementImporter(GridJsonlReader reader, IOpt
         )
         """;
 
-    public async Task<GridAbilitySupplementImportResult> ImportAsync(string path, CancellationToken cancellationToken = default)
+    public async Task<GridAbilitySupplementImportResult> ImportAsync(string path, CancellationToken cancellationToken = default,
+        string? expectedSeriesId = null)
     {
         await using var rows = reader.ReadAsync(path, cancellationToken).GetAsyncEnumerator();
         if (!await rows.MoveNextAsync())
@@ -48,6 +49,10 @@ internal sealed class GridAbilitySupplementImporter(GridJsonlReader reader, IOpt
         }
 
         var seriesId = RequiredText(rows.Current, "series_id", 1);
+        if (expectedSeriesId is not null && seriesId != expectedSeriesId)
+        {
+            throw new InvalidDataException("The Ability Supplement file belongs to a different GRID series.");
+        }
         var databasePath = options.Value.DatabasePath;
         var databaseDirectory = Path.GetDirectoryName(databasePath)
             ?? throw new ArgumentException("Grid:DatabasePath must name a database file.");

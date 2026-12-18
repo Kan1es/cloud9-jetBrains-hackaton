@@ -1,15 +1,21 @@
+using Cloud9.Analytics.Utility.Queries;
 using Cloud9.Api;
+using Cloud9.Api.Endpoints.Utility;
 using Cloud9.Components;
 using Cloud9.Grid;
+using Cloud9.Infrastructure.DuckDB;
+using Cloud9.Ingestion.Abilities;
+using Cloud9.Web.Services.ApiClients;
 using Microsoft.Extensions.Options;
 using MudBlazor.Services;
 
 var runGridFileCommand = args is [
     GridReadCommand.Name or GridJsonlExportCommand.ReconstructName or GridJsonlExportCommand.ExtractName
-        or GridAbilitySupplementCommand.Name, ..];
+        or GridAbilitySupplementCommand.Name or GridUtilityImportCommand.Name, ..];
 if (runGridFileCommand && args.Length != 2)
 {
-    Console.Error.WriteLine($"Usage: {args[0]} <file.jsonl.zst>");
+    var argument = args[0] == GridUtilityImportCommand.Name ? "seriesId" : "file.jsonl.zst";
+    Console.Error.WriteLine($"Usage: {args[0]} <{argument}>");
     return 2;
 }
 
@@ -52,6 +58,14 @@ builder.Services.AddSingleton<GridAbilitySupplementImporter>();
 builder.Services.AddSingleton<GridMatchQueries>();
 builder.Services.AddSingleton<GridReplayReader>();
 builder.Services.AddPlayerReportAnalytics();
+builder.Services.AddSingleton<GridAbilityNormalizer>();
+builder.Services.AddSingleton<UtilityStorage>();
+builder.Services.AddSingleton<UtilityQueryService>();
+builder.Services.AddSingleton<IUtilityClusterProvider, SpatialUtilityClusterProvider>();
+builder.Services.AddHttpClient(nameof(Cloud9ApiTransport));
+builder.Services.AddScoped<Cloud9ApiTransport>();
+builder.Services.AddScoped<UtilityApiClient>();
+builder.Services.AddScoped<ValorantApiClient>();
 
 var app = builder.Build();
 
@@ -65,6 +79,7 @@ if (runGridCommand)
             GridJsonlExportCommand.ReconstructName => await GridJsonlExportCommand.ReconstructAsync(app.Services, args[1]),
             GridJsonlExportCommand.ExtractName => await GridJsonlExportCommand.ExtractAsync(app.Services, args[1]),
             GridAbilitySupplementCommand.Name => await GridAbilitySupplementCommand.RunAsync(app.Services, args[1]),
+            GridUtilityImportCommand.Name => await GridUtilityImportCommand.RunAsync(app.Services, args[1]),
             _ => GridMetadataCommand.Run(app.Services)
         };
     }
@@ -91,6 +106,7 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapValorantEndpoints();
 app.MapPlayerReportAnalytics();
+app.MapUtilityEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

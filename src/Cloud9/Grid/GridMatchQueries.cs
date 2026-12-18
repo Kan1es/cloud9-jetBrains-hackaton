@@ -84,6 +84,10 @@ internal sealed class GridMatchQueries(IOptions<GridOptions> options)
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (!File.Exists(options.Value.DatabasePath))
+        {
+            return [];
+        }
         using var connection = CreateConnection();
         connection.Open();
         using var command = connection.CreateCommand();
@@ -139,6 +143,9 @@ internal sealed class GridMatchQueries(IOptions<GridOptions> options)
     private static JsonElement? Json(DuckDBDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : JsonElement.Parse(reader.GetString(ordinal));
 }
+
+internal sealed record GridMatchPage(IReadOnlyList<GridMatchSummary> Items, int Limit, int Offset);
+internal sealed record GridMatchDetails(string SeriesId, bool HasReplay, IReadOnlyList<GridMatchGame> Games);
 
 internal sealed record GridMatchSummary(
     string SeriesId, DateTimeOffset? StartedAt, long GameCount, GridMatchTeam Team1, GridMatchTeam Team2);
