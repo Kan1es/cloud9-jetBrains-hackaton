@@ -2,9 +2,13 @@
 @using System.Globalization
 @using Cloud9.Components.Maps
 @using Cloud9.Scouting
+@using Cloud9.Components.Pages.Scouting
 
 <PageTitle>Anti-Strat Intelligence | STRAT//IQ</PageTitle>
 
+<ScoutingWorkspace DemoChanged="ShowDemo" />
+@if (_showDemo)
+{
 <div class="scouting-page">
     <header class="scouting-command-header strat-glass">
         <div class="scouting-header-top">
@@ -179,6 +183,7 @@
         </section>
     </div>
 </div>
+}
 
 @code {
     private const string DefaultMapEventId = "b-place-molly";
@@ -186,6 +191,8 @@
     private TacticalMap? _tacticalMap;
     private ScoutingPriority? _priorityFilter;
     private bool _showCallouts = true;
+    private bool _showDemo = true;
+    private void ShowDemo(bool value) => _showDemo = value;
     private string? _selectedMapEventId = DefaultMapEventId;
 
     private static OpponentScoutingReport Report => MockOpponentScoutingReport.Report;

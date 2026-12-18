@@ -1,0 +1,14 @@
+[
+  {"id": "cast-1", "agent": "Killjoy", "ability": "Nanoswarm", "side": "Defense", "player": "Nova", "round": 1, "seconds": 8, "quality": "ok", "x": 0.34, "y": 0.34},
+  {"id": "cast-2", "agent": "Cypher", "ability": "Trapwire", "side": "Defense", "player": "Echo", "round": 2, "seconds": 5, "quality": "ok", "x": 0.72, "y": 0.44},
+  {"id": "cast-3", "agent": "Sova", "ability": "Recon Bolt", "side": "Attack", "player": "Atlas", "round": 3, "seconds": 10, "quality": "ok", "x": 0.64, "y": 0.68},
+  {"id": "cast-4", "agent": "Omen", "ability": "Dark Cover", "side": "Defense", "player": "Flux", "round": 4, "seconds": 11, "quality": "ok", "x": 0.45, "y": 0.39},
+  {"id": "cast-5", "agent": "Killjoy", "ability": "Alarmbot", "side": "Attack", "player": "Nova", "round": 5, "seconds": 23, "quality": "gap_exceeded", "x": 0.27, "y": 0.54},
+  {"id": "cast-6", "agent": "Sova", "ability": "Shock Bolt", "side": "Attack", "player": "Atlas", "round": 6, "seconds": 34, "quality": "ok", "x": 0.55, "y": 0.72},
+  {"id": "cast-7", "agent": "Cypher", "ability": "Spycam", "side": "Defense", "player": "Echo", "round": 7, "seconds": 42, "quality": "ok", "x": 0.78, "y": 0.31},
+  {"id": "cast-8", "agent": "Omen", "ability": "Paranoia", "side": "Attack", "player": "Flux", "round": 8, "seconds": 55, "quality": "gap_exceeded", "x": 0.52, "y": 0.52},
+  {"id": "cast-9", "agent": "Killjoy", "ability": "Nanoswarm", "side": "Attack", "player": "Nova", "round": 9, "seconds": 65, "quality": "ok", "x": 0.65, "y": 0.36},
+  {"id": "cast-10", "agent": "Cypher", "ability": "Trapwire", "side": "Attack", "player": "Echo", "round": 10, "seconds": 72, "quality": "gap_exceeded", "x": 0.39, "y": 0.61},
+  {"id": "cast-11", "agent": "Omen", "ability": "Dark Cover", "side": "Defense", "player": "Flux", "round": 11, "seconds": 27, "quality": "ok", "x": 0.57, "y": 0.29},
+  {"id": "cast-12", "agent": "Sova", "ability": "Recon Bolt", "side": "Defense", "player": "Atlas", "round": 12, "seconds": 49, "quality": "ok", "x": 0.31, "y": 0.71}
+]

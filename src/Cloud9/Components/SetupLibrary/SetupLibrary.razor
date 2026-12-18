@@ -1,0 +1,78 @@
+@using Cloud9.Components.Maps
+@using System.Globalization
+@inject NavigationManager Navigation
+
+<section class="library" aria-labelledby="library-title">
+    <header>
+        <div>
+            <span class="eyebrow strat-number">ASCENT · DEMO MATCH</span>
+            <h2 id="library-title">Setup Library</h2>
+        </div>
+        <div class="filters" role="group" aria-label="Filter by side">
+            @foreach (var side in new[] { "All", "Defense", "Attack" })
+            {
+                <button aria-pressed="@((_side == side).ToString().ToLowerInvariant())"
+                        @onclick="() => _side = side">@side</button>
+            }
+        </div>
+    </header>
+    <p>Dots show cast origins. Frequency counts each round once across all reviewed rounds on that side.</p>
+    <div class="cards">
+        @foreach (var pattern in DemoSetups.Patterns.Where(item => _side == "All" || item.Side == _side))
+        {
+            var first = pattern.First;
+            var percent = ((double)pattern.RoundCount / pattern.EligibleRounds).ToString("0.#%", CultureInfo.InvariantCulture);
+            <article class="strat-glass" @key="pattern">
+                <div class="overview">
+                    <div class="mini" aria-hidden="true">
+                        <ValorantMapArtwork Map="ValorantMapCatalog.Ascent" ShowCallouts="false" />
+                        @foreach (var cast in pattern.Casts)
+                        {
+                            <span id="cast-@cast.Round-@cast.Seconds" class="dot" style="@MarkerStyle(cast)" data-selected="@(cast == _selected ? "yes" : "no")"></span>
+                        }
+                    </div>
+                    <div class="info">
+                        <span class="eyebrow">@pattern.Side · @first.Agent</span>
+                        <h3>@first.Ability</h3>
+                        <p>@first.Zone</p>
+                        <strong class="strat-number">@percent</strong>
+                        <p>@pattern.RoundCount of @pattern.EligibleRounds rounds</p>
+                    </div>
+                </div>
+                <div class="stats">
+                    <span><b>@pattern.Casts.Length</b> casts</span>
+                    <span>Median <b>@pattern.MedianSeconds.ToString("0.#", CultureInfo.InvariantCulture) s</b></span>
+                </div>
+                <details>
+                    <summary>Supporting rounds (@pattern.RoundCount)</summary>
+                    @foreach (var round in pattern.Casts.GroupBy(cast => cast.Round))
+                    {
+                        <div class="round">
+                            <span>Round @round.Key</span>
+                            @foreach (var cast in round)
+                            {
+                                <a href="@PagePath#cast-@cast.Round-@cast.Seconds"
+                                   aria-label="Highlight @cast.Ability in round @cast.Round at @cast.Seconds seconds"
+                                   aria-current="@(cast == _selected ? "true" : "false")"
+                                   @onclick="() => _selected = cast">@TimeSpan.FromSeconds(cast.Seconds).ToString(@"m\:ss")</a>
+                            }
+                        </div>
+                    }
+                    @if (_selected is { } selected && pattern.Casts.Contains(selected))
+                    {
+                        <p role="status">Round @selected.Round · @selected.Seconds s · X @selected.X · Y @selected.Y</p>
+                    }
+                </details>
+            </article>
+        }
+    </div>
+</section>
+
+@code {
+    private string _side = "All";
+    private string PagePath => Navigation.Uri.Split('#')[0];
+    private SetupCast? _selected;
+
+    private static string MarkerStyle(SetupCast cast) =>
+        FormattableString.Invariant($"left:{cast.Position.X * 100}%;top:{cast.Position.Y * 100}%");
+}

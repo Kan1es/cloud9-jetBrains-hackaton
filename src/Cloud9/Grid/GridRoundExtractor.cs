@@ -7,15 +7,56 @@ namespace Cloud9.Grid;
 internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
 {
     public async IAsyncEnumerable<GridExtractedRound> ReadAsync(string path,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default, string? expectedSeriesId = null)
     {
         RoundExtraction? pending = null;
+        var rounds = new List<RoundExtraction>();
+        var reversed = new HashSet<string>(StringComparer.Ordinal);
+        var feedEnded = false;
         await foreach (var item in reconstructor.ReadEventsAsync(path, cancellationToken))
         {
             var state = item.State;
+            if (expectedSeriesId is not null && state.SeriesId != expectedSeriesId)
+            {
+                throw new InvalidDataException("The event file belongs to a different GRID series.");
+            }
+            feedEnded = state.SessionResult is not null;
+            if (state.ReversedEventId is { } reversedId)
+            {
+                reversed.Add(reversedId);
+            }
+            if (state.EventType == "series-!started-game")
+            {
+                rounds.RemoveAll(round => round.GameId == state.TargetId);
+                pending = pending?.GameId == state.TargetId ? null : pending;
+                continue;
+            }
+            if (state.EventType == "game-!started-round")
+            {
+                rounds.RemoveAll(round => round.GameId == state.ActorId && round.RoundId == state.TargetId);
+                pending = pending is not null && pending.GameId == state.ActorId && pending.RoundId == state.TargetId
+                    ? null : pending;
+                continue;
+            }
+            if (state.SessionResult is { } result)
+            {
+                foreach (var completed in rounds)
+                {
+                    yield return completed.Build(reversed, result.Valid, result.Finished);
+                }
+                rounds.Clear();
+                reversed.Clear();
+                pending = null;
+                continue;
+            }
+
+            if (state.EventType == "game-!ended-round")
+            {
+                pending = rounds.LastOrDefault(round => round.GameId == state.ActorId && round.RoundId == state.TargetId);
+                continue;
+            }
             if (pending is not null && (state.EventType == "game-started-round" || !pending.Matches(state.Game, state.Round)))
             {
-                yield return pending.Build();
                 pending = null;
             }
 
@@ -25,18 +66,26 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
             }
 
             var source = new GridEventReference(state.EventId, state.Cursor);
-            pending ??= new(state.SeriesId, game, round, source);
+            if (pending is null)
+            {
+                pending = new(state.SeriesId, game, round, source);
+                rounds.Add(pending);
+            }
             pending.Add(item, game, round, source);
             if (round.Phase == GridRoundPhase.Finished)
             {
-                yield return pending.Build();
                 pending = null;
             }
         }
 
-        if (pending is not null)
+        if (expectedSeriesId is not null && !feedEnded)
         {
-            yield return pending.Build();
+            throw new InvalidDataException("The last GRID session did not end. The previous analytics import has been preserved.");
+        }
+
+        foreach (var round in rounds)
+        {
+            yield return round.Build(reversed, null, false);
         }
     }
 
@@ -47,8 +96,11 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
         private readonly List<GridAbilityCast> casts = [];
         private GridGameState currentGame = game;
         private GridRoundState currentRound = round;
-        private GridEventReference? liveStarted;
+        private readonly List<GridEventReference> liveStarts = [];
         private GridEventReference? ended;
+
+        public string GameId => currentGame.Id;
+        public string RoundId => currentRound.Id;
 
         public bool Matches(GridGameState? game, GridRoundState? round) =>
             currentGame.Id == game?.Id && currentRound.Id == round?.Id;
@@ -60,7 +112,7 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
             switch (item.State.EventType)
             {
                 case "round-ended-freezetime" when item.State.ActorId == round.Id:
-                    liveStarted ??= source;
+                    liveStarts.Add(source);
                     break;
                 case "game-ended-round" when round.Phase == GridRoundPhase.Finished:
                     ended = source;
@@ -73,14 +125,20 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
                 case "player-used-ability":
                     var ability = Property(item.Target, "state");
                     casts.Add(new(source, ReadPlayer(item.Actor, game),
-                        item.State.TargetId ?? Text(ability, "id"), Text(ability, "name")));
+                        item.State.TargetId ?? Text(ability, "id"), Text(ability, "name"), round.Phase));
                     break;
             }
         }
 
-        public GridExtractedRound Build() => new(seriesId, currentGame.Id, currentGame.Map,
-            currentRound.Id, currentRound.Number, started, liveStarted, ended, currentRound.WinnerTeamId,
-            [.. kills], [.. casts]);
+        public GridExtractedRound Build(HashSet<string> reversed, bool? sessionValid, bool sessionFinished) => new(
+            seriesId, GameId, currentGame.Map, RoundId, currentRound.Number, started,
+            liveStarts.Where(source => !reversed.Contains(source.Id)).Select(source => (GridEventReference?)source).FirstOrDefault(),
+            ended is { } end && !reversed.Contains(end.Id) ? end : null, currentRound.WinnerTeamId,
+            [.. kills.Where(kill => !reversed.Contains(kill.Source.Id))],
+            [.. casts.Where(cast => !reversed.Contains(cast.Source.Id))], started.Cursor.Session, sessionValid, sessionFinished,
+            [.. currentGame.Players.Values.OrderBy(player => player.Id, StringComparer.Ordinal).Select(player =>
+                new GridRoundPlayer(player.Id, player.Name, player.TeamId,
+                    player.TeamId is { } team ? currentGame.Teams.GetValueOrDefault(team)?.Side : null, player.Agent))]);
     }
 
     private static GridKill ReadKill(GridMatchEvent item, GridGameState game, GridEventReference source)
@@ -110,9 +168,11 @@ internal sealed class GridRoundExtractor(GridMatchReconstructor reconstructor)
         var player = game.Players.GetValueOrDefault(id);
         var gameState = Property(state, "game");
         var position = Position(gameState);
-        return new(id, Text(state, "name") ?? player?.Name, Text(state, "teamId") ?? player?.TeamId,
+        var teamId = Text(state, "teamId") ?? player?.TeamId;
+        return new(id, Text(state, "name") ?? player?.Name, teamId,
             Text(Property(gameState, "character"), "name") ?? player?.Agent,
-            position is { } sample ? new(sample.X, sample.Y) : null);
+            position is { } sample ? new(sample.X, sample.Y) : null,
+            Text(state, "side") ?? (teamId is null ? null : game.Teams.GetValueOrDefault(teamId)?.Side));
     }
 
     private static string? ReadWeaponId(JsonElement counts)

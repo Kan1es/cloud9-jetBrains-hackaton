@@ -84,13 +84,25 @@ internal sealed class GridMatchQueries(IOptions<GridOptions> options)
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (!File.Exists(options.Value.DatabasePath))
+        {
+            return [];
+        }
         using var connection = CreateConnection();
         connection.Open();
+        return ListSupplementCasts(connection, null, seriesId, gameId, cancellationToken);
+    }
+
+    internal static IReadOnlyList<GridSupplementCast> ListSupplementCasts(DuckDBConnection connection,
+        DuckDBTransaction? transaction, string seriesId, string gameId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             SELECT EXISTS (
-                SELECT 1 FROM information_schema.tables
-                WHERE table_catalog = current_database() AND table_schema = 'main' AND table_name = 'ability_supplements'
+                SELECT 1 FROM duckdb_tables()
+                WHERE database_name = current_database() AND schema_name = 'main' AND table_name = 'ability_supplements'
             )
             """;
         if (!(bool)command.ExecuteScalar()!)
@@ -122,10 +134,13 @@ internal sealed class GridMatchQueries(IOptions<GridOptions> options)
 
     private DuckDBConnection CreateConnection()
     {
+        if (!File.Exists(options.Value.DatabasePath))
+        {
+            throw new FileNotFoundException("The GRID database has not been imported.");
+        }
         var connectionString = new DuckDBConnectionStringBuilder
         {
-            DataSource = options.Value.DatabasePath,
-            AccessMode = DuckDBAccessMode.ReadOnly
+            DataSource = options.Value.DatabasePath
         };
         return new(connectionString.ConnectionString);
     }
@@ -139,6 +154,9 @@ internal sealed class GridMatchQueries(IOptions<GridOptions> options)
     private static JsonElement? Json(DuckDBDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : JsonElement.Parse(reader.GetString(ordinal));
 }
+
+internal sealed record GridMatchPage(IReadOnlyList<GridMatchSummary> Items, int Limit, int Offset);
+internal sealed record GridMatchDetails(string SeriesId, bool HasReplay, IReadOnlyList<GridMatchGame> Games);
 
 internal sealed record GridMatchSummary(
     string SeriesId, DateTimeOffset? StartedAt, long GameCount, GridMatchTeam Team1, GridMatchTeam Team2);

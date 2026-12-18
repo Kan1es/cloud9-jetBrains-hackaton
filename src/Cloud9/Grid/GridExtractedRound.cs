@@ -2,6 +2,10 @@ using System.Collections.Immutable;
 
 namespace Cloud9.Grid;
 
+internal sealed record GridRoundSummary(
+    string RoundId, int? RoundNumber, DateTimeOffset StartedAt, DateTimeOffset? LiveStartedAt,
+    DateTimeOffset? EndedAt, string? WinnerTeamId, int KillCount, int CastCount);
+
 internal sealed record GridExtractedRound(
     string SeriesId,
     string GameId,
@@ -13,7 +17,13 @@ internal sealed record GridExtractedRound(
     GridEventReference? Ended,
     string? WinnerTeamId,
     ImmutableArray<GridKill> Kills,
-    ImmutableArray<GridAbilityCast> Casts);
+    ImmutableArray<GridAbilityCast> Casts,
+    int Session,
+    bool? SessionValid,
+    bool SessionFinished,
+    ImmutableArray<GridRoundPlayer> Players);
+
+internal sealed record GridRoundPlayer(string Id, string? Name, string? TeamId, string? Side, string? Agent);
 
 internal readonly record struct GridEventReference(string Id, GridEventCursor Cursor);
 
@@ -28,13 +38,15 @@ internal sealed record GridAbilityCast(
     GridEventReference Source,
     GridEventPlayer? Caster,
     string? AbilityId,
-    string? AbilityName);
+    string? AbilityName,
+    GridRoundPhase Phase);
 
 internal sealed record GridEventPlayer(
     string Id,
     string? Name,
     string? TeamId,
     string? Agent,
-    GridEventPosition? Position);
+    GridEventPosition? Position,
+    string? Side);
 
 internal readonly record struct GridEventPosition(double X, double Y);

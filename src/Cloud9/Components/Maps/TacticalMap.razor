@@ -1,7 +1,16 @@
+@using Cloud9.Components.AbilityMarkers
+@using Cloud9.Components.Heatmap
 @using System.Globalization
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
+@{
+    var casts = VisibleLayers.SelectMany(layer => layer.Events)
+        .Where(item => item.Kind == TacticalMapMarkerKind.AbilityCast && item.Position is not null)
+        .Select(item => item.Position!)
+        .ToArray();
+    var densityVisible = _density && casts.Length > 0;
+}
 <section class="tactical-map" aria-label="@Title" @ref="_map">
     <header class="tactical-map-header">
         <h2>@Title</h2>
@@ -10,6 +19,20 @@
             <p>@MapLabel</p>
         }
     </header>
+
+    @if (casts.Length > 0)
+    {
+        <div class="density-controls">
+            <label><input type="checkbox" @bind="_density" /> Cast density</label>
+            @if (densityVisible)
+            {
+                <label><input type="checkbox" @bind="_points" /> Show cast points</label>
+                <span class="density-scale" aria-label="Relative density from zero to peak">
+                    0% <span></span> 100% peak
+                </span>
+            }
+        </div>
+    }
 
     <div class="tactical-map-workspace">
         <div class="tactical-map-board">
@@ -34,7 +57,21 @@
                 <div class="tactical-map-viewport" data-map-viewport tabindex="0" role="region"
                      aria-label="Map view. Use plus and minus to zoom, arrow keys to pan, and zero to reset.">
                     <div class="tactical-map-scene" data-map-scene data-has-selection="@Pressed(HasSelection)" style="@SceneStyle">
-                        <div class="tactical-map-artwork" aria-hidden="true">@MapArtwork</div>
+                        <div class="tactical-map-artwork" aria-hidden="true">
+                            @if (MapArtwork is null)
+                            {
+                                <TrainingSchematic />
+                            }
+                            else
+                            {
+                                @MapArtwork
+                            }
+                        </div>
+
+                        @if (densityVisible)
+                        {
+                            <CastHeatmap Points="casts" AspectRatio="AspectRatio" />
+                        }
 
                         <svg class="tactical-map-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                             <defs>
@@ -102,7 +139,7 @@
                         {
                             @foreach (var item in layer.Events)
                             {
-                                @if (item.Position is { } position)
+                                @if (item.Position is { } position && (!densityVisible || _points || item.Kind != TacticalMapMarkerKind.AbilityCast))
                                 {
                                     var isItemSelected = IsSelected(item);
                                     <button @key="item.Id" type="button" class="tactical-map-marker"
@@ -112,15 +149,25 @@
                                             data-related="@Pressed(IsEventOrLinkSelected(item))"
                                             style="@PositionStyle(position)"
                                             aria-label="@($"{item.Title}, {item.Context}, {PositionSourceLabel(item)}")"
-                                            aria-pressed="@Pressed(isItemSelected)" title="@item.Title"
+                                            aria-pressed="@Pressed(isItemSelected)"
                                             @onclick="() => SelectEventAsync(item)">
                                         @if (isItemSelected)
                                         {
                                             <span class="tactical-map-pulse" aria-hidden="true"></span>
                                         }
+                                        @if (item.Kind == TacticalMapMarkerKind.AbilityCast && item.CastHeadingDegrees is { } heading)
+                                        {
+                                            <span class="cast-heading" aria-hidden="true"
+                                                  style="@FormattableString.Invariant($"rotate: {heading}deg")"></span>
+                                        }
                                         <span class="tactical-map-pin-label" aria-hidden="true">@MarkerShortLabel(item)</span>
+                                        <span class="map-tooltip" aria-hidden="true">
+                                            <strong>@item.Title</strong>
+                                            <span>@item.Context</span>
+                                            <span>@PositionSourceLabel(item)</span>
+                                        </span>
                                         <span class="tactical-map-pin" aria-hidden="true">
-                                            @RenderMarkerIcon(item.Kind)
+                                            @EventIcon(item)
                                         </span>
                                     </button>
                                 }
@@ -134,12 +181,16 @@
             <ul class="tactical-map-legend" aria-label="Map icon legend">
                 <li data-source="Measured" data-layer="ability-casts">
                     <span class="tactical-map-legend-icon" aria-hidden="true">@RenderMarkerIcon(TacticalMapMarkerKind.AbilityCast)</span>
-                    <span>Ability cast (Measured)</span>
+                    <span>Cast · Measured</span>
                 </li>
                 <li data-source="Estimated" data-layer="ability-placements">
                     <span class="tactical-map-legend-icon" aria-hidden="true">@RenderMarkerIcon(TacticalMapMarkerKind.AbilityPlacement)</span>
-                    <span>Ability zone (Estimated)</span>
+                    <span>Placement · Estimated</span>
                 </li>
+                @if (VisibleLayers.SelectMany(layer => layer.Events).Any(e => e.Position != null && e.CastHeadingDegrees != null))
+                {
+                    <li><span aria-hidden="true">▲</span> Cast direction</li>
+                }
                 <li data-source="Measured" data-layer="operator">
                     <span class="tactical-map-legend-icon" aria-hidden="true">@RenderMarkerIcon(TacticalMapMarkerKind.Operator)</span>
                     <span>Operator</span>
@@ -196,7 +247,12 @@
 
                         @if (selected.WorldPosition is { } world && selected.Position is { } norm)
                         {
-                            <p class="tactical-map-coords strat-number">GRID @world.FormatCoordinates() · Map @FormatNormalized(norm)</p>
+                            <p class="tactical-map-coords strat-number">GRID @world.FormatCoordinates() · Z @(world.Z?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—") · Map @FormatNormalized(norm)</p>
+                        }
+
+                        @if (selected.Kind == TacticalMapMarkerKind.AbilityCast && selected.CastHeadingDegrees is { } angle)
+                        {
+                            <p class="tactical-map-meta">Cast direction · @(Math.Round(angle) % 360)° clockwise from map top</p>
                         }
 
                         <p>@selected.Detail</p>
@@ -228,7 +284,7 @@
                                     <button type="button" data-layer="@layer.Id" data-kind="@item.Kind" data-source="@PositionSourceKind(item)"
                                             aria-pressed="@Pressed(IsSelected(item))" @onclick="() => SelectEventAsync(item)">
                                         <span class="tactical-map-pin tactical-map-pin-list" aria-hidden="true">
-                                            @RenderMarkerIcon(item.Kind)
+                                            @EventIcon(item)
                                         </span>
                                         <span>
                                             <strong>@item.Title</strong>
@@ -270,6 +326,8 @@
     private string? _selectedEventId;
     private string? _pendingRevealEventId;
     private bool _initializedSelection;
+    private bool _density;
+    private bool _points = true;
     private bool _disposed;
 
     private IEnumerable<TacticalMapLayer> VisibleLayers => Layers.Where(layer => !_hiddenLayers.Contains(layer.Id));
@@ -439,6 +497,11 @@
         ({ Length: > 0 } agent, _, _) => $"{agent} · {item.Title}",
         _ => item.Title
     };
+
+    private static RenderFragment EventIcon(TacticalMapEvent item) =>
+        item.Kind is TacticalMapMarkerKind.AbilityCast or TacticalMapMarkerKind.AbilityPlacement
+            ? @<AbilityIcon Ability="@item.Ability" />
+            : RenderMarkerIcon(item.Kind);
 
     private static RenderFragment RenderMarkerIcon(TacticalMapMarkerKind kind) => kind switch
     {

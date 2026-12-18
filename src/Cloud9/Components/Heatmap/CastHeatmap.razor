@@ -1,0 +1,32 @@
+@using Cloud9.Components.Maps
+@inject IJSRuntime JS
+
+<canvas @ref="_canvas" role="img" aria-label="Relative cast density"
+        style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none"></canvas>
+
+@code {
+    [Parameter, EditorRequired] public TacticalMapPosition[] Points { get; set; } = [];
+    [Parameter] public double AspectRatio { get; set; } = 1;
+
+    private ElementReference _canvas;
+    private TacticalMapPosition[] _drawn = [];
+    private double _aspect;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_aspect == AspectRatio && _drawn.SequenceEqual(Points)) return;
+
+        _drawn = Points;
+        _aspect = AspectRatio;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import",
+                $"./{Assets["Components/Heatmap/CastHeatmap.razor.js"]}");
+            await module.InvokeVoidAsync("draw", _canvas, _drawn, _aspect);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit closed while the module was loading.
+        }
+    }
+}
