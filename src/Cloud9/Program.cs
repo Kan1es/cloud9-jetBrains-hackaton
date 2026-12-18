@@ -69,6 +69,7 @@ builder.Services.AddHttpClient(nameof(Cloud9ApiTransport));
 builder.Services.AddScoped<Cloud9ApiTransport>();
 builder.Services.AddScoped<UtilityApiClient>();
 builder.Services.AddScoped<ValorantApiClient>();
+builder.Services.AddScoped<ReplayApiClient>();
 
 var app = builder.Build();
 

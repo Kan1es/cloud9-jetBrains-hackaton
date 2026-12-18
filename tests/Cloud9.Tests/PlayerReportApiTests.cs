@@ -6,7 +6,10 @@ using Cloud9.Analytics.Players.Performance;
 using Cloud9.Analytics.Strategies.Aggregation;
 using Cloud9.Analytics.Reports;
 using Cloud9.Api;
+using Cloud9.Contracts.Replay;
 using Cloud9.Grid;
+using Cloud9.Web.Services.ApiClients;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using static Cloud9.Tests.GridFixture;
@@ -31,22 +34,62 @@ public sealed class PlayerReportApiTests
         Assert.Equal("opening-kill", opening.StrategyId);
         Assert.Equal("/api/replay/42/1/g/r1/events/death", Assert.Single(opening.Evidence).ReplayUrl);
 
-        var rounds = await http.GetFromJsonAsync<JsonElement>("/api/replay/42/rounds?gameId=g&session=1");
-        Assert.Equal(3, rounds.GetArrayLength());
-        var key = rounds[0].GetProperty("key");
-        Assert.Equal(("42", 1, "g", "r1"), (key.GetProperty("seriesId").GetString(), key.GetProperty("session").GetInt32(),
-            key.GetProperty("gameId").GetString(), key.GetProperty("roundId").GetString()));
+        using var transport = new Cloud9ApiTransport(new ReplayHttpFactory(), new ReplayNavigation(Assert.Single(app.Urls)));
+        var client = new ReplayApiClient(transport);
+        var rounds = await client.GetRoundsAsync("42", "g", session: 1);
+        Assert.Equal(3, rounds.Count);
+        var key = rounds[0].Key;
+        Assert.Equal(new ReplayRoundKey("42", 1, "g", "r1"), key);
 
-        var timeline = await http.GetFromJsonAsync<JsonElement>("/api/replay/42/1/g/r1/timeline");
-        Assert.Contains(timeline.GetProperty("items").EnumerateArray(),
-            item => item.GetProperty("source").GetProperty("id").GetString() == "cast-1");
-        var frames = await http.GetFromJsonAsync<JsonElement>("/api/replay/42/1/g/r1/keyframes");
-        Assert.Equal(0, frames.GetProperty("items")[0].GetProperty("timeMs").GetInt64());
+        var timeline = await client.GetTimelineAsync(key);
+        var frames = await client.GetKeyframesAsync(key);
+        Assert.Equal(key, timeline.Key);
+        Assert.Equal(key, frames.Key);
+        Assert.Contains(timeline.Items, item => item.Source.Id == "cast-1");
+        Assert.Equal(0, frames.Items[0].TimeMs);
+        var liveEvent = Assert.Single(timeline.Items, item => item.Type == "round-ended-freezetime");
+        var liveFrame = Assert.Single(frames.Items, item => item.Source == liveEvent.Source);
+        Assert.Equal(ReplayPhase.Live, liveFrame.Phase);
+        Assert.Equal(liveEvent.TimeMs, frames.LiveStartsAtMs);
 
         using var missing = await http.GetAsync("/api/replay/42/2/g/r1/timeline");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         using var invalid = await http.GetAsync("/api/replay/42/0/g/r1/keyframes");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReadsDocumentedFixturesUsingTheSharedReplayContracts()
+    {
+        await using var frameFile = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "replay-keyframes.v1.json"));
+        await using var timelineFile = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fixtures", "replay-timeline.v1.json"));
+        var frames = await JsonSerializer.DeserializeAsync<ReplayRoundResponse<ReplayKeyframe>>(frameFile, JsonSerializerOptions.Web);
+        var timeline = await JsonSerializer.DeserializeAsync<ReplayRoundResponse<ReplayTimelineEvent>>(timelineFile, JsonSerializerOptions.Web);
+        Assert.NotNull(frames);
+        Assert.NotNull(timeline);
+        Assert.Equal(new ReplayRoundKey("42", 1, "g1", "r1"), frames.Key);
+        Assert.Equal(frames.Key, timeline.Key);
+        var frame = Assert.Single(frames.Items);
+        var entry = Assert.Single(timeline.Items);
+        Assert.Equal(entry.Source, frame.Source);
+        Assert.Equal(entry.TimeMs, frames.LiveStartsAtMs);
+        Assert.Equal(ReplayPhase.Live, frame.Phase);
+        Assert.Equal(ReplaySpike.NotPlanted, frame.Spike);
+        Assert.Equal(new ReplayPosition(120, -400, frame.Source.Cursor), Assert.Single(frame.Players).Position);
+    }
+
+    private sealed class ReplayHttpFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
+    }
+
+    private sealed class ReplayNavigation : NavigationManager
+    {
+        public ReplayNavigation(string baseUrl)
+        {
+            var url = baseUrl.TrimEnd('/') + "/";
+            Initialize(url, url);
+        }
     }
 
     [Fact]
