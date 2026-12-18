@@ -16,7 +16,9 @@ internal sealed record RoundTradeClutchMetrics(string SeriesId, int Session, str
 
 internal sealed class TradeClutchService(RoundFeatureExtractor extractor, GridMatchReconstructor reconstructor)
 {
-    public async IAsyncEnumerable<RoundTradeClutchMetrics> ReadAsync(string path, int tradeWindowMs = 5000,
+    public const int DefaultTradeWindowMs = 5000;
+
+    public async IAsyncEnumerable<RoundTradeClutchMetrics> ReadAsync(string path, int tradeWindowMs = DefaultTradeWindowMs,
         [EnumeratorCancellation] CancellationToken token = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tradeWindowMs);

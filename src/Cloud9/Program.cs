@@ -51,6 +51,7 @@ builder.Services.AddSingleton<GridRoundExtractor>();
 builder.Services.AddSingleton<GridAbilitySupplementImporter>();
 builder.Services.AddSingleton<GridMatchQueries>();
 builder.Services.AddSingleton<GridReplayReader>();
+builder.Services.AddPlayerReportAnalytics();
 
 var app = builder.Build();
 
@@ -89,6 +90,7 @@ app.UseAntiforgery();
 
 app.MapStaticAssets();
 app.MapValorantEndpoints();
+app.MapPlayerReportAnalytics();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Options;
 
@@ -5,9 +6,12 @@ namespace Cloud9.Grid;
 
 internal sealed class GridReplayReader(GridRoundExtractor extractor, IOptions<GridOptions> options)
 {
+    public static bool IsSeriesId([NotNullWhen(true)] string? seriesId) =>
+        !string.IsNullOrEmpty(seriesId) && seriesId.All(char.IsAsciiDigit);
+
     public string? FindFeed(string seriesId)
     {
-        if (seriesId.Length == 0 || !seriesId.All(char.IsAsciiDigit))
+        if (!IsSeriesId(seriesId))
         {
             return null;
         }

@@ -1,0 +1,46 @@
+using Cloud9.Analytics.Reports;
+using Cloud9.Grid;
+
+namespace Cloud9.Api.Endpoints.Reports;
+
+internal static class ScoutingReportEndpoints
+{
+    public static void MapScoutingReportEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var reports = endpoints.MapGroup("/api/reports").AddEndpointFilter(ValorantEndpoints.HandleDataErrorsAsync);
+        reports.MapGet("/scouting", (string? seriesId, string? teamId, string? map, GridReplayReader replay,
+            AntiStratReportService reports, CancellationToken token) =>
+            GetReportAsync(seriesId, teamId, map, replay, reports, recommendationsOnly: false, token));
+        reports.MapGet("/recommendations", (string? seriesId, string? teamId, string? map, GridReplayReader replay,
+            AntiStratReportService reports, CancellationToken token) =>
+            GetReportAsync(seriesId, teamId, map, replay, reports, recommendationsOnly: true, token));
+    }
+
+    private static async Task<IResult> GetReportAsync(string? seriesId, string? teamId, string? map,
+        GridReplayReader replay, AntiStratReportService reports, bool recommendationsOnly, CancellationToken token)
+    {
+        if (!GridReplayReader.IsSeriesId(seriesId) || string.IsNullOrWhiteSpace(teamId))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid report parameters",
+                detail: "Provide a numeric GRID seriesId and a teamId.");
+        }
+        if (replay.FindFeed(seriesId) is null)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "GRID event file not found");
+        }
+
+        var report = await reports.BuildAsync(seriesId, teamId, map, token);
+        if (!recommendationsOnly)
+        {
+            return Results.Ok(report);
+        }
+
+        var evidence = report.Insights.SelectMany(insight => insight.Evidence).DistinctBy(item => item.Id)
+            .ToDictionary(item => item.Id);
+        return Results.Ok(report.Recommendations.Select(item => new
+        {
+            item.Text,
+            Evidence = item.Evidence.Select(id => evidence[id])
+        }));
+    }
+}

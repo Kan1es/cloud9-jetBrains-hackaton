@@ -16,12 +16,22 @@ internal sealed record PlayerPerformanceTotals(int ObservedRounds, int Kills, in
 
 internal sealed class PlayerPerformanceService(RoundFeatureExtractor extractor)
 {
-    public async Task<IReadOnlyList<PlayerPerformance>> AnalyzeAsync(string path, CancellationToken token = default)
+    public Task<IReadOnlyList<PlayerPerformance>> AnalyzeAsync(string path, CancellationToken token = default) =>
+        AnalyzeAsync(path, new(), token);
+
+    public async Task<IReadOnlyList<PlayerPerformance>> AnalyzeAsync(string path, PlayerPerformanceFilter filter,
+        CancellationToken token = default)
     {
         var players = new Dictionary<string, List<Contribution>>(StringComparer.Ordinal);
         await foreach (var features in extractor.ReadAsync(path, token))
         {
-            if (features.Round.SessionValid != true || features.Round.Ended is null)
+            var round = features.Round;
+            if (filter.SeriesId is { } expected && round.SeriesId != expected)
+            {
+                throw new InvalidDataException("The event file belongs to a different GRID series.");
+            }
+            if (round.SessionValid != true || round.Ended is null
+                || !Matches(filter.Map, round.Map))
             {
                 continue;
             }
@@ -29,6 +39,11 @@ internal sealed class PlayerPerformanceService(RoundFeatureExtractor extractor)
             var contributions = ReadRound(features);
             foreach (var contribution in contributions)
             {
+                if ((filter.PlayerId is { } playerId && playerId != contribution.PlayerId)
+                    || !Matches(filter.Side, contribution.Side) || !Matches(filter.Agent, contribution.Agent))
+                {
+                    continue;
+                }
                 if (!players.TryGetValue(contribution.PlayerId, out var rounds))
                 {
                     players.Add(contribution.PlayerId, rounds = []);
@@ -45,6 +60,9 @@ internal sealed class PlayerPerformanceService(RoundFeatureExtractor extractor)
                     .ThenBy(split => split.Key.Agent, StringComparer.Ordinal)
                     .Select(split => new PlayerPerformanceSplit(split.Key.Map, split.Key.Side, split.Key.Agent, Sum(split)))]))];
     }
+
+    private static bool Matches(string? filter, string? value) =>
+        filter is null || string.Equals(filter, value, StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<Contribution> ReadRound(RoundFeatures features)
     {
@@ -98,3 +116,6 @@ internal sealed class PlayerPerformanceService(RoundFeatureExtractor extractor)
     private sealed record Contribution(string PlayerId, string? Map, string? Side, string? Agent, int Kills, int Deaths,
         bool OpeningKnown, bool OpeningKill, bool OpeningDeath, bool? Survived);
 }
+
+internal sealed record PlayerPerformanceFilter(string? SeriesId = null, string? Map = null,
+    string? PlayerId = null, string? Side = null, string? Agent = null);
