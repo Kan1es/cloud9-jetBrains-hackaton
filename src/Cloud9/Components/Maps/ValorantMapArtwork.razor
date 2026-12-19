@@ -6,7 +6,7 @@
     {
         @foreach (var callout in callouts)
         {
-            var position = Map.WorldToNormalized(callout.WorldX, callout.WorldY);
+            var position = MapSiteLayout.Position(Map, callout);
             <span class="@(callout.IsSite ? "valorant-map-site-label" : "valorant-map-zone-label")"
                   data-callout="@callout.Label.ToUpperInvariant()"
                   style="@CalloutStyle(position)">

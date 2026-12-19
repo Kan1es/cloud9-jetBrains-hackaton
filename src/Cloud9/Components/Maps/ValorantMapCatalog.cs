@@ -393,10 +393,15 @@ public static class ValorantMapCatalog
             new("Atk", 1741.7622, -2642.7925)
         ]);
 
+    public static ValorantMapDefinition Summit { get; } = new(
+        "summit", "Summit", "maps/competitive/summit.webp", "maps/competitive/summit.webp",
+        1, 7.5e-5, -7.5e-5, 0.047401, 0.978891,
+        Callouts: [new("A", 7675, 11600, IsSite: true), new("B", 8550, 1375.0001, IsSite: true)]);
+
     private static readonly ValorantMapDefinition[] Definitions =
     [
         Ascent, Split, Fracture, Bind, Breeze, Abyss,
-        Lotus, Sunset, Pearl, Icebox, Corrode, Haven
+        Lotus, Sunset, Pearl, Icebox, Corrode, Haven, Summit
     ];
 
     public static IReadOnlyDictionary<string, ValorantMapDefinition> All { get; } =

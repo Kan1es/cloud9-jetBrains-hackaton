@@ -2,6 +2,8 @@
 
 Blazor Web App на .NET 10 с MudBlazor и режимом Interactive Server.
 
+Портреты агентов и изображение Summit принадлежат Riot Games и получены через [Valorant‑API](https://valorant-api.com/).
+
 ## Структура решения
 
 - [Cloud9.slnx](Cloud9.slnx) — точка входа для IDE и сборки решения.

@@ -1,0 +1,16 @@
+<span class="agent-portrait" aria-hidden="true">
+    <span>@Initial</span>
+    @if (Portrait is { } path)
+    {
+        <img src="@Assets[path]" alt="" draggable="false" />
+    }
+</span>
+
+@code {
+    [Parameter] public string? Agent { get; set; }
+    [Parameter] public string? Fallback { get; set; }
+
+    private string? Portrait => ValorantAgentPortraits.Find(Agent);
+    private string Initial => (Agent ?? Fallback)?.Trim() is { Length: > 0 } name
+        ? name[..1].ToUpperInvariant() : "?";
+}

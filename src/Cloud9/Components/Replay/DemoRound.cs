@@ -5,7 +5,7 @@ using Cloud9.Components.Pages;
 namespace Cloud9.Components.Replay;
 
 internal record Sample(int Ms, double X, double Y);
-internal record DemoPlayer(string Team, string Name, int Damage, Sample[] Frames)
+internal record DemoPlayer(string Team, string Name, string Agent, int Damage, Sample[] Frames)
 {
     public TacticalMapPosition? At(int ms)
     {
@@ -44,9 +44,9 @@ internal record DemoRound(int Focus, string Event, DemoPlayer[] Players)
         double x = anchor?.X ?? .55, y = anchor?.Y ?? .48;
         return new(focus, evidence?.Note ?? "Demo site entry",
         [
-            new("Defense", "Nova", 0, [new(0,.45,.25), new(focus - 1000,x-.02,y), new(focus,x,y),
+            new("Defense", "Nova", "Killjoy", 0, [new(0,.45,.25), new(focus - 1000,x-.02,y), new(focus,x,y),
                 new(focus+1000,x+.01,y), new(focus+3000,x+.04,y)]),
-            new("Attack", "Echo", 45, [new(0,.5,.75), new(focus-1000,x,y+.09), new(focus,x,y+.07),
+            new("Attack", "Echo", "Jett", 45, [new(0,.5,.75), new(focus-1000,x,y+.09), new(focus,x,y+.07),
                 new(focus+1000,x,y+.06)])
         ]);
     }

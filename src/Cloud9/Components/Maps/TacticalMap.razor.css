@@ -377,6 +377,17 @@
     block-size: 0.75rem;
 }
 
+.tactical-map-marker[data-kind="PlayerTeamA"] .tactical-map-pin,
+.tactical-map-marker[data-kind="PlayerTeamB"] .tactical-map-pin {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+}
+
+.tactical-map-pin-list ::deep .agent-portrait {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+}
+
 [data-source="Estimated"] .tactical-map-pin {
     border-style: dashed;
     background: light-dark(rgb(241 247 252 / 78%), rgb(9 19 34 / 75%));

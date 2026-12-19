@@ -201,7 +201,7 @@
 
 .replay-player-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: var(--strat-space-2);
     font-size: var(--strat-text-label-size);

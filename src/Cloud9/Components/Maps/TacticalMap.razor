@@ -518,6 +518,8 @@
 
     private static RenderFragment EventIcon(TacticalMapEvent item) => item switch
     {
+        { Kind: TacticalMapMarkerKind.PlayerTeamA or TacticalMapMarkerKind.PlayerTeamB } =>
+            @<AgentPortrait Agent="@item.Agent" Fallback="@(item.BadgeText ?? item.Title)" />,
         { BadgeText: { Length: > 0 } badge } => @<span class="tactical-map-badge-text">@badge</span>,
         { Kind: TacticalMapMarkerKind.AbilityCast or TacticalMapMarkerKind.AbilityPlacement } => @<AbilityIcon Ability="@item.Ability" />,
         _ => RenderMarkerIcon(item.Kind)

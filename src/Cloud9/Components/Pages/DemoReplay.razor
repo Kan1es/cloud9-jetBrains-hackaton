@@ -32,7 +32,7 @@
         <div class="analysis-tools">
             @foreach (var player in clip.Players)
             {
-                <span>@player.Team · @player.Name · @Health(player) HP · @(player.At(_time) switch
+                <span><AgentPortrait Agent="@player.Agent" /> @player.Team · @player.Name · @player.Agent · @Health(player) HP · @(player.At(_time) switch
                     { null => "Position gap", { IsEstimated: true } => "Interpolated", _ => "Sample" })</span>
             }
         </div>
@@ -177,6 +177,11 @@
     private int Health(DemoPlayer player) => _time >= _clip!.Focus + 1000 ? 100 - player.Damage : 100;
 
     private TacticalMapLayer[] Layers(DemoRound clip) => clip.Players.GroupBy(p => p.Team)
-        .Select(team => new TacticalMapLayer(team.Key, team.Key, team.Where(p => p.At(_time) != null)
-            .Select(p => new TacticalMapEvent(p.Name, p.Name, p.Team, $"{Health(p)} HP", p.At(_time))).ToArray())).ToArray();
+        .Select(team =>
+        {
+            var kind = team.Key == "Defense" ? TacticalMapMarkerKind.PlayerTeamA : TacticalMapMarkerKind.PlayerTeamB;
+            return new TacticalMapLayer(team.Key, team.Key, team.Where(p => p.At(_time) != null)
+                .Select(p => new TacticalMapEvent(p.Name, p.Name, p.Team, $"{Health(p)} HP", p.At(_time), kind, p.Agent))
+                .ToArray(), kind);
+        }).ToArray();
 }

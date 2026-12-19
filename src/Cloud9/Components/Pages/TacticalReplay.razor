@@ -147,6 +147,7 @@
                                         var alive = player.Alive != false;
                                         <li data-alive="@(alive ? "true" : "false")">
                                             <div class="replay-player-row">
+                                                <AgentPortrait Agent="@player.Agent" Fallback="@name" />
                                                 <span class="replay-player-name">@name</span>
                                                 <span class="replay-player-agent">@(player.Agent ?? "Agent")</span>
                                                 <span class="replay-player-hp strat-number">
