@@ -1,5 +1,428 @@
 @page "/player-analytics"
+@using System.Globalization
+@using Cloud9.Analytics.Players.Advanced
+@using Cloud9.Analytics.Players.Performance
+@using Cloud9.Components.Players
+@using Cloud9.Grid
+@using DuckDB.NET.Data
+@inject GridMatchQueries MatchQueries
+@inject GridReplayReader ReplayReader
+@inject PlayerPerformanceService PerformanceService
+@inject TradeClutchService TradeClutch
+@implements IDisposable
 
-<PageTitle>Player Analytics Dashboard | STRAT//IQ</PageTitle>
+<PageTitle>Player Analytics | STRAT//IQ</PageTitle>
 
-<MudText Typo="Typo.h4" HtmlTag="h1" Class="my-6">Player Analytics Dashboard</MudText>
+<div class="players-page">
+    <header class="players-hero strat-glass">
+        <div>
+            <small class="players-eyebrow strat-number">
+                @(_useDemo ? "DEMO DATA · PLAYER ANALYTICS" : $"STRAT//IQ · GRID SERIES {_selectedSeriesId}")
+            </small>
+            <h1>Player Analytics</h1>
+            <p class="players-subtitle">
+                Real K/D, opening duels, survival rate, 5-second trades, and clutch outcomes computed directly from GRID feeds.
+            </p>
+        </div>
+
+        <div class="players-tools">
+            @if (!_useDemo && _localSeries.Count > 0)
+            {
+                <label>Match
+                    <select value="@_selectedSeriesId" @onchange="ChangeSeriesAsync" disabled="@_loading">
+                        @foreach (var s in _localSeries)
+                        {
+                            <option value="@s.SeriesId">@(s.Team1.Name ?? "Team 1") vs @(s.Team2.Name ?? "Team 2") (@s.SeriesId)</option>
+                        }
+                    </select>
+                </label>
+                <label>Map
+                    <select value="@_selectedMap" @onchange="ChangeFilterAsync" disabled="@_loading">
+                        <option value="">All maps</option>
+                        @foreach (var map in _maps)
+                        {
+                            <option value="@map">@FormatTitle(map)</option>
+                        }
+                    </select>
+                </label>
+                <label>Side
+                    <select value="@_selectedSide" @onchange="ChangeSideAsync" disabled="@_loading">
+                        <option value="">All sides</option>
+                        <option value="attacker">Attack</option>
+                        <option value="defender">Defense</option>
+                    </select>
+                </label>
+                <label>Player
+                    <select @bind="_selectedPlayerId" disabled="@(_loading || _playerStats.Count == 0)">
+                        @foreach (var row in _playerStats)
+                        {
+                            <option value="@row.PlayerId">@row.Name (@row.Team)</option>
+                        }
+                    </select>
+                </label>
+                <label>Compare with
+                    <select @bind="_comparePlayerId" disabled="@(_loading || _playerStats.Count < 2)">
+                        <option value="">Off</option>
+                        @foreach (var row in _playerStats.Where(p => p.PlayerId != _selectedPlayerId))
+                        {
+                            <option value="@row.PlayerId">@row.Name (@row.Team)</option>
+                        }
+                    </select>
+                </label>
+                <button type="button" @onclick="ToggleDemoAsync">Demo view</button>
+            }
+            else
+            {
+                <label>Player<select @bind="_demoPlayer" @bind:after="ClearDemoCompare">
+                    @foreach (var name in DemoNames) { <option>@name</option> }
+                </select></label>
+                <label>Compare with<select @bind="_demoSecond">
+                    <option value="">Off</option>
+                    @foreach (var name in DemoNames.Where(name => name != _demoPlayer)) { <option>@name</option> }
+                </select></label>
+                <label>Map<select @bind="_demoMap"><option>Ascent</option><option>Haven</option></select></label>
+                <label>Side<select @bind="_demoSide"><option>Defense</option><option>Attack</option></select></label>
+                @if (_localSeries.Count > 0)
+                {
+                    <button type="button" @onclick="ToggleDemoAsync">Switch to GRID</button>
+                }
+            }
+        </div>
+    </header>
+
+    @if (_loading)
+    {
+        <p class="players-status strat-glass" role="status">Computing GRID player performance, trades &amp; clutches…</p>
+    }
+    else if (_error is not null)
+    {
+        <p class="players-error strat-glass" role="alert">@_error</p>
+    }
+    else if (_useDemo)
+    {
+        <div class="players-compare-grid">
+            <PlayerSummary Name="@_demoPlayer" Line="@FindDemo(_demoPlayer)" />
+            @if (_demoSecond.Length > 0) { <PlayerSummary Name="@_demoSecond" Line="@FindDemo(_demoSecond)" /> }
+        </div>
+    }
+    else if (_playerStats.Count == 0)
+    {
+        <p class="players-status strat-glass" role="status">No player records match the selected filters.</p>
+    }
+    else
+    {
+        var primary = _playerStats.FirstOrDefault(p => p.PlayerId == _selectedPlayerId) ?? _playerStats[0];
+        var secondary = _comparePlayerId.Length > 0 ? _playerStats.FirstOrDefault(p => p.PlayerId == _comparePlayerId) : null;
+
+        <div class="players-compare-grid">
+            @RenderLiveCard(primary)
+            @if (secondary is not null)
+            {
+                @RenderLiveCard(secondary)
+            }
+        </div>
+
+        <section class="players-table-card strat-glass" aria-label="Full match scoreboard">
+            <h2>Series Scoreboard · @(_selectedMap.Length == 0 ? "All Maps" : FormatTitle(_selectedMap))</h2>
+            <div class="players-table-wrap">
+                <table class="players-table">
+                    <thead>
+                        <tr>
+                            <th>Player</th>
+                            <th>Team</th>
+                            <th>Agents</th>
+                            <th>Rounds</th>
+                            <th>K / D</th>
+                            <th>K/D Ratio</th>
+                            <th>Opening K/D</th>
+                            <th>Survival</th>
+                            <th>Trades</th>
+                            <th>Clutches</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _playerStats)
+                        {
+                            <tr data-selected="@(row.PlayerId == primary.PlayerId || row.PlayerId == secondary?.PlayerId ? "true" : "false")"
+                                @onclick="() => _selectedPlayerId = row.PlayerId">
+                                <td><strong>@row.Name</strong></td>
+                                <td>@row.Team</td>
+                                <td>@row.Agents</td>
+                                <td class="strat-number">@row.Rounds</td>
+                                <td class="strat-number">@row.Kills / @row.Deaths</td>
+                                <td class="strat-number">@row.KdText</td>
+                                <td class="strat-number">@row.OpeningKills / @row.OpeningDeaths</td>
+                                <td class="strat-number">@row.SurvivalText</td>
+                                <td class="strat-number">@row.TradeKills</td>
+                                <td class="strat-number">@row.ClutchesWon / @row.ClutchAttempts</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "seriesId")] public string? QuerySeriesId { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _loadCts;
+
+    private IReadOnlyList<GridLocalSeries> _localSeries = [];
+    private IReadOnlyList<LivePlayerRow> _playerStats = [];
+    private string[] _maps = [];
+
+    private string _selectedSeriesId = "";
+    private string _selectedMap = "";
+    private string _selectedSide = "";
+    private string _selectedPlayerId = "";
+    private string _comparePlayerId = "";
+    private string? _lastSig;
+
+    private bool _useDemo;
+    private bool _loading;
+    private string? _error;
+
+    private string _demoSecond = "";
+    private static readonly string[] DemoNames = PlayerLine.Demo.Select(p => p.Name).Distinct().ToArray();
+    private string _demoPlayer = DemoNames[0], _demoMap = "Ascent", _demoSide = "Defense";
+    private void ClearDemoCompare() => _demoSecond = "";
+    private PlayerLine? FindDemo(string name) => PlayerLine.Demo.SingleOrDefault(p => p.Name == name && p.Map == _demoMap && p.Side == _demoSide);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_localSeries.Count == 0)
+        {
+            try
+            {
+                _localSeries = MatchQueries.ListLocalSeries(ReplayReader, _lifetime.Token);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DuckDBException)
+            {
+                _localSeries = [];
+            }
+        }
+
+        if (_localSeries.Count == 0)
+        {
+            _useDemo = true;
+            return;
+        }
+
+        var target = !string.IsNullOrWhiteSpace(QuerySeriesId) && _localSeries.Any(s => s.SeriesId == QuerySeriesId.Trim())
+            ? QuerySeriesId.Trim()
+            : _localSeries[0].SeriesId;
+
+        if (_lastSig == target) return;
+        _lastSig = target;
+
+        _selectedSeriesId = target;
+        _selectedMap = "";
+        _selectedSide = "";
+        _selectedPlayerId = "";
+        _comparePlayerId = "";
+        await LoadLiveAsync();
+    }
+
+    private Task ChangeSeriesAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _selectedSeriesId) return Task.CompletedTask;
+        _selectedSeriesId = next;
+        _selectedMap = "";
+        _selectedSide = "";
+        _selectedPlayerId = "";
+        _comparePlayerId = "";
+        return LoadLiveAsync();
+    }
+
+    private Task ChangeFilterAsync(ChangeEventArgs args)
+    {
+        _selectedMap = args.Value?.ToString() ?? "";
+        return LoadLiveAsync();
+    }
+
+    private Task ChangeSideAsync(ChangeEventArgs args)
+    {
+        _selectedSide = args.Value?.ToString() ?? "";
+        return LoadLiveAsync();
+    }
+
+    private async Task ToggleDemoAsync()
+    {
+        _useDemo = !_useDemo;
+        if (!_useDemo && _playerStats.Count == 0 && _localSeries.Count > 0)
+        {
+            await LoadLiveAsync();
+        }
+    }
+
+    private async Task LoadLiveAsync()
+    {
+        if (ReplayReader.FindFeed(_selectedSeriesId) is not { } feedPath)
+        {
+            _error = $"No local GRID feed found for series {_selectedSeriesId}.";
+            return;
+        }
+
+        _loadCts?.Cancel();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _loadCts = cts;
+        var token = cts.Token;
+
+        _loading = true;
+        _error = null;
+
+        try
+        {
+            var series = _localSeries.FirstOrDefault(s => s.SeriesId == _selectedSeriesId);
+            _maps = series?.Games
+                .Where(g => g.SessionValid != false && !string.IsNullOrWhiteSpace(g.Map))
+                .Select(g => g.Map!.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray() ?? [];
+
+            var roster = MatchQueries.ListRoster(_selectedSeriesId, null, token);
+            var playerNames = roster
+                .Where(r => !string.IsNullOrWhiteSpace(r.PlayerName))
+                .GroupBy(r => r.PlayerId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().PlayerName!, StringComparer.Ordinal);
+            var playerTeams = roster
+                .Where(r => !string.IsNullOrWhiteSpace(r.TeamName))
+                .GroupBy(r => r.PlayerId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().TeamName!, StringComparer.Ordinal);
+
+            var filter = new PlayerPerformanceFilter(
+                SeriesId: _selectedSeriesId,
+                Map: string.IsNullOrWhiteSpace(_selectedMap) ? null : _selectedMap,
+                Side: string.IsNullOrWhiteSpace(_selectedSide) ? null : _selectedSide);
+
+            var performance = await PerformanceService.AnalyzeAsync(feedPath, filter, token);
+
+            var tradeKillsByPlayer = new Dictionary<string, int>(StringComparer.Ordinal);
+            var clutchAttemptsByPlayer = new Dictionary<string, int>(StringComparer.Ordinal);
+            var clutchWinsByPlayer = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            await foreach (var round in TradeClutch.ReadAsync(feedPath, TradeClutchService.DefaultTradeWindowMs, token))
+            {
+                if (!string.IsNullOrWhiteSpace(_selectedMap)
+                    && !string.Equals(_selectedMap, round.Map, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (var trade in round.Trades)
+                {
+                    tradeKillsByPlayer[trade.TraderId] = tradeKillsByPlayer.GetValueOrDefault(trade.TraderId) + 1;
+                }
+                foreach (var clutch in round.Clutches)
+                {
+                    clutchAttemptsByPlayer[clutch.PlayerId] = clutchAttemptsByPlayer.GetValueOrDefault(clutch.PlayerId) + 1;
+                    if (clutch.Success == true)
+                    {
+                        clutchWinsByPlayer[clutch.PlayerId] = clutchWinsByPlayer.GetValueOrDefault(clutch.PlayerId) + 1;
+                    }
+                }
+            }
+
+            _playerStats = performance
+                .Select(p =>
+                {
+                    var name = playerNames.GetValueOrDefault(p.PlayerId) ?? p.PlayerId;
+                    var team = playerTeams.GetValueOrDefault(p.PlayerId) ?? "Unknown";
+                    var agents = string.Join(", ", p.Splits.Select(s => s.Agent).Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase));
+                    return new LivePlayerRow(
+                        p.PlayerId,
+                        name,
+                        team,
+                        agents.Length == 0 ? "—" : agents,
+                        p.Total.ObservedRounds,
+                        p.Total.Kills,
+                        p.Total.Deaths,
+                        p.Total.KillDeathRatio,
+                        p.Total.OpeningKills,
+                        p.Total.OpeningDeaths,
+                        p.Total.SurvivalRate,
+                        tradeKillsByPlayer.GetValueOrDefault(p.PlayerId),
+                        clutchWinsByPlayer.GetValueOrDefault(p.PlayerId),
+                        clutchAttemptsByPlayer.GetValueOrDefault(p.PlayerId));
+                })
+                .OrderBy(r => r.Team, StringComparer.Ordinal)
+                .ThenByDescending(r => r.Kills)
+                .ToArray();
+
+            if (_playerStats.Count > 0 && _playerStats.All(p => p.PlayerId != _selectedPlayerId))
+            {
+                _selectedPlayerId = _playerStats[0].PlayerId;
+            }
+            if (_comparePlayerId == _selectedPlayerId || _playerStats.All(p => p.PlayerId != _comparePlayerId))
+            {
+                _comparePlayerId = "";
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or DuckDBException)
+        {
+            _error = "Could not load GRID player analytics for the selected match.";
+        }
+        finally
+        {
+            if (_loadCts == cts) { _loadCts = null; _loading = false; }
+        }
+    }
+
+    private RenderFragment RenderLiveCard(LivePlayerRow row) => @<article class="player-card strat-glass">
+        <header class="player-card-head">
+            <div>
+                <p class="player-team strat-number">@row.Team</p>
+                <h2>@row.Name</h2>
+                <p class="player-agents">@row.Agents · @row.Rounds rounds</p>
+            </div>
+            <div class="player-kd-pill">
+                <span class="strat-metric">@row.KdText</span>
+                <small>K/D</small>
+            </div>
+        </header>
+        <dl class="player-metrics">
+            <div><dt>Kills / Deaths</dt><dd class="strat-number">@row.Kills / @row.Deaths</dd></div>
+            <div><dt>Opening K / D</dt><dd class="strat-number">@row.OpeningKills / @row.OpeningDeaths</dd></div>
+            <div><dt>Survival rate</dt><dd class="strat-number">@row.SurvivalText</dd></div>
+            <div><dt>Trade kills</dt><dd class="strat-number">@row.TradeKills</dd></div>
+            <div><dt>Clutches won</dt><dd class="strat-number">@row.ClutchesWon / @row.ClutchAttempts</dd></div>
+        </dl>
+    </article>;
+
+    private static string FormatTitle(string value) =>
+        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(value.Trim().ToLowerInvariant());
+
+    public void Dispose()
+    {
+        _loadCts?.Cancel();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record LivePlayerRow(
+        string PlayerId,
+        string Name,
+        string Team,
+        string Agents,
+        int Rounds,
+        int Kills,
+        int Deaths,
+        double? KillDeathRatio,
+        int OpeningKills,
+        int OpeningDeaths,
+        double? SurvivalRate,
+        int TradeKills,
+        int ClutchesWon,
+        int ClutchAttempts)
+    {
+        public string KdText => KillDeathRatio?.ToString("0.00", CultureInfo.InvariantCulture) ?? $"{Kills}.00";
+        public string SurvivalText => SurvivalRate?.ToString("0%", CultureInfo.InvariantCulture) ?? "—";
+    }
+}

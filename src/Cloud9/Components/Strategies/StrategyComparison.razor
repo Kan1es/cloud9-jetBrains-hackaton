@@ -1,0 +1,37 @@
+<section class="strat-glass">
+    <h2>Compare patterns</h2>
+    <div class="analysis-grid">
+        @for (var index = 0; index < 2; index++)
+        {
+            var slot = index;
+            var entry = StrategyCard.Demo[_choices[slot]];
+            <article>
+                <label>Pattern @(slot + 1)
+                    <select @bind="_choices[slot]">
+                        @for (int i = 0; i < StrategyCard.Demo.Length; i++)
+                        {
+                            <option value="@i">@StrategyCard.Demo[i].StrategyId</option>
+                        }
+                    </select>
+                </label>
+                <p>@entry.ObservedRounds / @entry.EligibleRounds rounds · Wins @entry.Results</p>
+                <p>@entry.Timing</p>
+                <p>@Routes.GetValueOrDefault(entry.StrategyId, "Route and actions unavailable")</p>
+                @if (entry.KnownOutcomes < entry.ObservedRounds || entry.TimingSamples < entry.ObservedRounds)
+                {
+                    <small>Partial coverage · missing outcomes or timings</small>
+                }
+            </article>
+        }
+    </div>
+    @if (_choices[0] == _choices[1]) { <p>Choose two different patterns to compare.</p> }
+</section>
+@code {
+    private readonly int[] _choices = [0, 1];
+    private static readonly Dictionary<string,string> Routes = new()
+    {
+        ["Fast A"] = "A Main → A site · Flash the entrance and plant",
+        ["Split B"] = "B Main + Market → B site · Smoke CT and pinch",
+        ["Late execute"] = "Approach unknown · Delayed plant"
+    };
+}

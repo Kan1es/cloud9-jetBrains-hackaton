@@ -1,67 +1,99 @@
 @page "/operator-profiler"
-@using Cloud9.Components.Pages.Operator
-@using Cloud9.Components.OperatorTimeline
 @using System.Globalization
-@inject IJSRuntime JS
+@using Cloud9.Analytics.Operator.Positions
+@using Cloud9.Analytics.Operator.Statistics
+@using Cloud9.Components.OperatorTimeline
+@using Cloud9.Components.Pages.Operator
+@using Cloud9.Grid
+@using DuckDB.NET.Data
+@inject GridMatchQueries MatchQueries
+@inject GridReplayReader ReplayReader
+@inject OperatorStatisticsService Statistics
+@inject OperatorPositionAnalyzer PositionAnalyzer
+@implements IDisposable
 
 <PageTitle>Operator Profiler | STRAT//IQ</PageTitle>
 
 <div class="profiler">
     <header>
         <div>
-            <span class="eyebrow strat-number">STRAT//IQ · @(IsLive ? "GRID" : "DEMO DATA")</span>
+            <span class="eyebrow strat-number">STRAT//IQ · @(_useDemo ? "DEMO DATA" : $"GRID SERIES {_selectedSeriesId}")</span>
             <h1>Operator Profiler</h1>
         </div>
         <div class="filters">
-            @if (IsLive)
+            @if (!_useDemo && _localSeries.Count > 0)
             {
-                <span>Series @SeriesId · Player @PlayerId</span>
+                <label>Match
+                    <select value="@_selectedSeriesId" @onchange="ChangeSeriesAsync" disabled="@_loading">
+                        @foreach (var s in _localSeries)
+                        {
+                            <option value="@s.SeriesId">@(s.Team1.Name ?? "Team 1") vs @(s.Team2.Name ?? "Team 2") (@s.SeriesId)</option>
+                        }
+                    </select>
+                </label>
+                <label>Player
+                    <select value="@_selectedPlayerId" @onchange="ChangePlayerAsync" disabled="@(_loading || _playerOptions.Count == 0)">
+                        @foreach (var p in _playerOptions)
+                        {
+                            <option value="@p.PlayerId">@p.DisplayLabel</option>
+                        }
+                    </select>
+                </label>
+                <label>Map
+                    <select value="@_selectedMap" @onchange="ChangeMapAsync" disabled="@_loading">
+                        <option value="">All maps</option>
+                        @foreach (var map in _maps)
+                        {
+                            <option value="@map">@FormatMap(map)</option>
+                        }
+                    </select>
+                </label>
+                <button type="button" @onclick="ToggleDemoAsync">Demo view</button>
             }
             else
             {
-            <label>Sniper
-                <select @bind="_player">
-                    @foreach (var player in DemoProfiles.Players)
-                    {
-                        <option value="@player">@player</option>
-                    }
-                </select>
-            </label>
+                <label>Sniper
+                    <select @bind="_demoPlayer">
+                        @foreach (var player in DemoProfiles.Players)
+                        {
+                            <option value="@player">@player</option>
+                        }
+                    </select>
+                </label>
+                <label>Map
+                    <select @bind="_demoMap">
+                        @foreach (var map in DemoProfiles.Maps)
+                        {
+                            <option value="@map">@map</option>
+                        }
+                    </select>
+                </label>
+                @if (_localSeries.Count > 0)
+                {
+                    <button type="button" @onclick="ToggleDemoAsync">Switch to GRID</button>
+                }
             }
-            <label>Map
-                <select @bind="_map" @bind:after="LoadAsync">
-                    @if (IsLive)
-                    {
-                        <option value="">All maps</option>
-                    }
-                    @foreach (var map in IsLive ? _maps : DemoProfiles.Maps)
-                    {
-                        <option value="@map">@map</option>
-                    }
-                </select>
-            </label>
         </div>
     </header>
 
     <div aria-live="polite">
         @if (_loading)
         {
-            <p>Loading profile…</p>
+            <p>Loading Operator statistics &amp; positions from GRID feed…</p>
         }
         else if (_failed)
         {
             <section class="empty strat-glass">
-                <h2>Operator API unavailable</h2>
-                <button @onclick="LoadAsync">Retry</button>
-                <a href="operator-profiler">View demo</a>
+                <h2>Could not analyze Operator feed</h2>
+                <button type="button" @onclick="LoadSeriesAsync">Retry</button>
             </section>
         }
-        else if (Current.Profile is { ObservedRounds: > 0 } profile)
+        else if (CurrentProfile is { ObservedRounds: > 0 } profile)
         {
             var rate = ((double)profile.RoundsWithPossession / profile.ObservedRounds).ToString("0.#%", CultureInfo.InvariantCulture);
             <section class="summary strat-glass">
                 <div>
-                    <h2>@Current.PlayerId · @MapLabel</h2>
+                    <h2>@SelectedPlayerLabel · @MapLabel</h2>
                     <p>Operator possession</p>
                     <strong class="rate strat-number">@rate</strong>
                     <p>@profile.RoundsWithPossession of @profile.ObservedRounds observed rounds</p>
@@ -73,19 +105,25 @@
                     <dl>
                         <dt>Kills with Operator</dt><dd>@profile.ConfirmedKills</dd>
                         <dt>Deaths to Operator</dt><dd>@profile.ConfirmedDeaths</dd>
+                        <dt>Known-weapon kills</dt><dd>@profile.KillsWithKnownWeapon</dd>
                     </dl>
                     <p>Possession includes rounds where the player held the Operator without firing it.</p>
                 </div>
             </section>
-            @if (_map.Length > 0)
+
+            @if (_useDemo || _selectedMap.Length > 0)
             {
-                <OperatorTimeline @key="(Current.PlayerId, _map)" Player="@Current.PlayerId" Map="@_map"
-                                  Demo="@(!IsLive)" Feed="@_feed" />
+                <OperatorTimeline @key="(SelectedPlayerLabel, _useDemo ? _demoMap : _selectedMap)"
+                                  Player="@SelectedPlayerLabel"
+                                  Map="@(_useDemo ? _demoMap : _selectedMap)"
+                                  Demo="@_useDemo"
+                                  Feed="@_feed" />
             }
             else
             {
-                <p>Select a map to inspect position timing.</p>
+                <p class="mt-4">Select a specific map above to inspect Operator map coordinates and timing buckets.</p>
             }
+
             <div class="breakdown">
                 <section class="strat-glass">
                     <h2>Opening duels</h2>
@@ -112,79 +150,293 @@
         else
         {
             <section class="empty strat-glass">
-                <h2>No rounds for @Current.PlayerId · @MapLabel</h2>
-                <button type="button" @onclick="ResetFilters">Reset filters</button>
+                <h2>No rounds for @SelectedPlayerLabel · @MapLabel</h2>
+                <button type="button" @onclick="ResetFiltersAsync">Reset filters</button>
             </section>
         }
     </div>
 </div>
 
 @code {
-    private string _player = DemoProfiles.Players[0];
-    private string _map = DemoProfiles.Maps[0];
+    [SupplyParameterFromQuery(Name = "seriesId")] public string? QuerySeriesId { get; set; }
+    [SupplyParameterFromQuery(Name = "playerId")] public string? QueryPlayerId { get; set; }
 
-    [SupplyParameterFromQuery] public string? SeriesId { get; set; }
-    [SupplyParameterFromQuery] public string? PlayerId { get; set; }
-    private bool IsLive => !string.IsNullOrWhiteSpace(SeriesId) && !string.IsNullOrWhiteSpace(PlayerId);
-    private string MapLabel => _map.Length == 0 ? "All maps" : _map;
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _loadCts;
+
+    private IReadOnlyList<GridLocalSeries> _localSeries = [];
+    private IReadOnlyList<OperatorPlayerStatistics> _allStats = [];
+    private Dictionary<string, IReadOnlyList<OperatorPlayerStatistics>> _statsByMap = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<PlayerOption> _playerOptions = [];
+    private Dictionary<string, string> _playerNames = new(StringComparer.Ordinal);
+    private Dictionary<string, string> _playerTeams = new(StringComparer.Ordinal);
     private string[] _maps = [];
-    private ProfileResponse? _response;
-    private ProfileResponse Current => IsLive ? _response ?? new(PlayerId!, null) : DemoProfiles.Get(_player, _map);
-    private bool _loading, _failed, _pending;
-    private int _version;
 
-    protected override void OnParametersSet()
+    private string _selectedSeriesId = "";
+    private string _selectedPlayerId = "";
+    private string _selectedMap = "";
+    private string? _lastSig;
+
+    private string _demoPlayer = DemoProfiles.Players[0];
+    private string _demoMap = DemoProfiles.Maps[0];
+    private bool _useDemo;
+    private bool _loading;
+    private bool _failed;
+
+    private OperatorProfile? _liveProfile;
+    private PositionFeed? _feed;
+
+    private OperatorProfile? CurrentProfile =>
+        _useDemo ? DemoProfiles.Get(_demoPlayer, _demoMap).Profile : _liveProfile;
+
+    private string SelectedPlayerLabel => _useDemo
+        ? _demoPlayer
+        : (_playerNames.TryGetValue(_selectedPlayerId, out var n) ? n : _selectedPlayerId);
+
+    private string MapLabel => _useDemo
+        ? _demoMap
+        : (_selectedMap.Length == 0 ? "All maps" : FormatMap(_selectedMap));
+
+    protected override async Task OnParametersSetAsync()
     {
-        _version++;
-        _failed = false;
-        _loading = _pending = IsLive;
-        _map = IsLive ? "" : DemoProfiles.Maps[0];
+        if (_localSeries.Count == 0)
+        {
+            try
+            {
+                _localSeries = MatchQueries.ListLocalSeries(ReplayReader, _lifetime.Token);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DuckDBException)
+            {
+                _localSeries = [];
+            }
+        }
+
+        if (_localSeries.Count == 0)
+        {
+            _useDemo = true;
+            return;
+        }
+
+        var targetSeries = !string.IsNullOrWhiteSpace(QuerySeriesId) && _localSeries.Any(s => s.SeriesId == QuerySeriesId.Trim())
+            ? QuerySeriesId.Trim()
+            : _localSeries[0].SeriesId;
+
+        var sig = $"{targetSeries}|{QueryPlayerId}";
+        if (_lastSig == sig) return;
+        _lastSig = sig;
+
+        _selectedSeriesId = targetSeries;
+        _selectedPlayerId = QueryPlayerId?.Trim() ?? "";
+        _selectedMap = "";
+        await LoadSeriesAsync();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private async Task ChangeSeriesAsync(ChangeEventArgs args)
     {
-        if (!_pending) return;
-        _pending = false;
-        await LoadAsync();
-        StateHasChanged();
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _selectedSeriesId) return;
+        _selectedSeriesId = next;
+        _selectedPlayerId = "";
+        _selectedMap = "";
+        await LoadSeriesAsync();
     }
 
-    private async Task LoadAsync()
+    private async Task ChangePlayerAsync(ChangeEventArgs args)
     {
-        if (!IsLive) return;
-        var version = ++_version;
+        _selectedPlayerId = args.Value?.ToString() ?? "";
+        await UpdateSelectedPlayerAsync();
+    }
+
+    private async Task ChangeMapAsync(ChangeEventArgs args)
+    {
+        _selectedMap = args.Value?.ToString() ?? "";
+        await UpdateSelectedPlayerAsync();
+    }
+
+    private async Task ToggleDemoAsync()
+    {
+        _useDemo = !_useDemo;
+        if (!_useDemo && _allStats.Count == 0 && _localSeries.Count > 0)
+        {
+            await LoadSeriesAsync();
+        }
+    }
+
+    private async Task LoadSeriesAsync()
+    {
+        if (ReplayReader.FindFeed(_selectedSeriesId) is not { } feedPath)
+        {
+            _failed = true;
+            return;
+        }
+
+        _loadCts?.Cancel();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _loadCts = cts;
+        var token = cts.Token;
+
         _loading = true;
         _failed = false;
+
         try
         {
-            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/OperatorProfiler.razor.js");
-            if (version != _version) return;
-            var result = await module.InvokeAsync<ProfileResult>("loadProfile", SeriesId, PlayerId, _map);
-            if (version != _version) return;
-            _maps = result.Maps;
-            _response = result.Response;
-            _feed = result.Feed;
+            var roster = MatchQueries.ListRoster(_selectedSeriesId, null, token);
+            _playerNames = roster
+                .Where(r => !string.IsNullOrWhiteSpace(r.PlayerName))
+                .GroupBy(r => r.PlayerId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().PlayerName!, StringComparer.Ordinal);
+            _playerTeams = roster
+                .Where(r => !string.IsNullOrWhiteSpace(r.TeamName))
+                .GroupBy(r => r.PlayerId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().TeamName!, StringComparer.Ordinal);
+
+            _allStats = await Statistics.AnalyzeAsync(feedPath, token, round => round.SeriesId == _selectedSeriesId);
+            _statsByMap.Clear();
+            token.ThrowIfCancellationRequested();
+
+            _maps = _allStats
+                .SelectMany(s => s.Rounds)
+                .Select(r => r.Map)
+                .Where(m => !string.IsNullOrWhiteSpace(m))
+                .Select(m => m!.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(m => m, StringComparer.Ordinal)
+                .ToArray();
+
+            _playerOptions = _allStats
+                .OrderByDescending(s => s.RoundsWithPossession)
+                .ThenByDescending(s => s.ConfirmedKills.Count)
+                .Select(s =>
+                {
+                    var name = _playerNames.TryGetValue(s.PlayerId, out var n) ? n : s.PlayerId;
+                    var team = _playerTeams.TryGetValue(s.PlayerId, out var t) ? $" · {t}" : "";
+                    return new PlayerOption(s.PlayerId, $"{name}{team} ({s.RoundsWithPossession} OP rds)");
+                })
+                .ToArray();
+
+            if (string.IsNullOrWhiteSpace(_selectedPlayerId) || _playerOptions.All(p => p.PlayerId != _selectedPlayerId))
+            {
+                _selectedPlayerId = _playerOptions.FirstOrDefault()?.PlayerId ?? "";
+            }
+
+            if (string.IsNullOrWhiteSpace(_selectedMap))
+            {
+                var topMap = _allStats.FirstOrDefault(s => s.PlayerId == _selectedPlayerId)?
+                    .Rounds.Where(r => r.ObservedPossession && !string.IsNullOrWhiteSpace(r.Map))
+                    .Select(r => r.Map!.Trim().ToLowerInvariant())
+                    .FirstOrDefault();
+                _selectedMap = topMap ?? _maps.FirstOrDefault() ?? "";
+            }
+
+            await UpdateSelectedPlayerAsync(token);
         }
-        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            if (version == _version) _failed = true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or DuckDBException)
+        {
+            _failed = true;
         }
         finally
         {
-            if (version == _version) _loading = false;
+            if (_loadCts == cts) { _loadCts = null; _loading = false; }
         }
     }
 
-    private PositionFeed? _feed;
-    private sealed record ProfileResult(string[] Maps, ProfileResponse Response, PositionFeed? Feed);
-
-    private Task ResetFilters()
+    private async Task UpdateSelectedPlayerAsync(CancellationToken externalToken = default)
     {
-        _player = DemoProfiles.Players[0];
-        _map = IsLive ? "" : DemoProfiles.Maps[0];
-        return LoadAsync();
+        if (string.IsNullOrWhiteSpace(_selectedPlayerId) || ReplayReader.FindFeed(_selectedSeriesId) is not { } feedPath)
+        {
+            _liveProfile = null;
+            _feed = null;
+            return;
+        }
+
+        var token = externalToken == default ? _lifetime.Token : externalToken;
+        var mapFilter = string.IsNullOrWhiteSpace(_selectedMap) ? null : _selectedMap;
+
+        IReadOnlyList<OperatorPlayerStatistics> scopeStats;
+        if (mapFilter is null)
+        {
+            scopeStats = _allStats;
+        }
+        else if (!_statsByMap.TryGetValue(mapFilter, out scopeStats!))
+        {
+            scopeStats = await Statistics.AnalyzeAsync(feedPath, token,
+                round => round.SeriesId == _selectedSeriesId && string.Equals(round.Map, mapFilter, StringComparison.OrdinalIgnoreCase));
+            _statsByMap[mapFilter] = scopeStats;
+        }
+
+        var stats = scopeStats.FirstOrDefault(s => s.PlayerId == _selectedPlayerId);
+
+        _liveProfile = stats is null
+            ? null
+            : new OperatorProfile(
+                stats.ObservedRounds,
+                stats.RoundsWithPossession,
+                stats.RoundsWithInventorySnapshot,
+                stats.OpeningSampleRounds,
+                stats.OpeningKills,
+                stats.OpeningDeaths,
+                stats.OpeningKillsWhileHolding,
+                stats.OpeningDeathsWhileHolding,
+                stats.ConfirmedKills.Count,
+                stats.ConfirmedDeaths.Count,
+                stats.KillsWithKnownWeapon,
+                stats.DeathsWithKnownWeapon,
+                new(stats.BuyEndMoney.SampleCount, stats.BuyEndMoney.Average),
+                new(stats.BuyEndLoadout.SampleCount, stats.BuyEndLoadout.Average),
+                new(stats.BuyEndNetWorth.SampleCount, stats.BuyEndNetWorth.Average));
+
+        if (mapFilter is not null)
+        {
+            var posAnalysis = await PositionAnalyzer.AnalyzeAsync(feedPath, token: token,
+                include: possession => possession.SeriesId == _selectedSeriesId
+                    && possession.PlayerId == _selectedPlayerId
+                    && string.Equals(possession.Map, mapFilter, StringComparison.OrdinalIgnoreCase));
+
+            _feed = new PositionFeed(posAnalysis.Intervals
+                .Select(interval => new PositionFeed.Interval(
+                    new PositionFeed.Possession(FormatRoundLabel(interval.Possession.RoundId)),
+                    interval.Samples.Select(s => new PositionFeed.Sample(s.X, s.Y, s.RoundTimeMs)).ToArray()))
+                .ToArray());
+        }
+        else
+        {
+            _feed = null;
+        }
     }
+
+    private Task ResetFiltersAsync()
+    {
+        if (_useDemo)
+        {
+            _demoPlayer = DemoProfiles.Players[0];
+            _demoMap = DemoProfiles.Maps[0];
+            return Task.CompletedTask;
+        }
+
+        _selectedMap = "";
+        return UpdateSelectedPlayerAsync();
+    }
+
+    private static string FormatMap(string map) =>
+        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(map.Trim().ToLowerInvariant());
+
+    private static string FormatRoundLabel(string roundId) =>
+        roundId.StartsWith("round-", StringComparison.OrdinalIgnoreCase)
+            ? $"Round {roundId[6..]}"
+            : $"Round {roundId}";
 
     private static string Credits(EconomyMetric metric) =>
         metric.Average?.ToString("N0", CultureInfo.InvariantCulture) ?? "—";
+
+    public void Dispose()
+    {
+        _loadCts?.Cancel();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record PlayerOption(string PlayerId, string DisplayLabel);
 }

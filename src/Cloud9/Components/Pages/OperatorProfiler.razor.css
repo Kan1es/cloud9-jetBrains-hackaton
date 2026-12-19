@@ -1,6 +1,6 @@
 .profiler {
-    max-width: 1180px;
-    margin: 28px auto;
+    inline-size: 100%;
+    padding-block: var(--strat-space-3) var(--strat-space-8);
 }
 
 header, .filters {

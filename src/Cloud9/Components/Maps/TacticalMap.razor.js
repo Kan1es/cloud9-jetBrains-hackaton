@@ -99,8 +99,13 @@ export function attach(root) {
     }
 
     fullscreen.hidden = !document.fullscreenEnabled;
+    fullscreen.title = "Coach mode";
+    fullscreen.setAttribute("aria-label", "Coach mode");
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && document.fullscreenElement === root) void toggleFullscreen();
+    }, { signal });
     root.addEventListener("fullscreenchange", () => {
-        const label = document.fullscreenElement === root ? "Exit full screen" : "Full screen";
+        const label = document.fullscreenElement === root ? "Exit coach mode" : "Coach mode";
         fullscreen.setAttribute("aria-label", label);
         fullscreen.title = label;
     }, { signal });

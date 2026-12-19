@@ -1,0 +1,85 @@
+@using Cloud9.Scouting
+@using Cloud9.Components.Evidence
+@inject IJSRuntime JS
+<section class="game-plan strat-glass pa-4" id="game-plan">
+    <h2>Game Plan · @_items.Count</h2>
+    <p role="status">@_status</p>
+    @foreach (var group in _items.GroupBy(item => (item.Team, item.Priority)))
+    {
+        <h3>@group.Key.Team · @group.Key.Priority priority</h3>
+        @foreach (var item in group)
+        {
+            <article @key="item">
+                <strong>@item.Title</strong>
+                <p>@item.Response</p>
+                @foreach (var link in item.Links)
+                {
+                    <a href="@link.Url">@link.Label</a>
+                }
+                <label>Notes<textarea @bind="item.Notes" @bind:after="SaveAsync"></textarea></label>
+                <p class="print-note">@item.Notes</p>
+                <MudButton OnClick="() => RemoveAsync(item)">Remove</MudButton>
+            </article>
+        }
+    }
+    @if (_items.Count > 0) { <MudButton OnClick="Print">Print game plan</MudButton> }
+</section>
+@code {
+    private const string Key = "strat.plan.v1";
+    private List<PlanItem> _items = [];
+    private string _status = "";
+    private record Link(string Label, string Url);
+    private record PlanItem(string Team, string Priority, string Title, string Response, Link[] Links)
+    {
+        public string Notes { get; set; } = "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", Key);
+            if (json is not null)
+            {
+                _items = System.Text.Json.JsonSerializer.Deserialize<List<PlanItem>>(json) ?? [];
+                _items.RemoveAll(item => item?.Links is null || item.Links.Any(link =>
+                    link?.Url?.StartsWith("tactical-replay?", StringComparison.Ordinal) != true));
+            }
+        }
+        catch (Exception ex) when (ex is JSException or System.Text.Json.JsonException)
+        {
+            _status = "Saved plan unavailable.";
+        }
+        StateHasChanged();
+    }
+
+    internal Task AddAsync(string team, ScoutingFinding finding)
+    {
+        if (!_items.Any(item => item.Team == team && item.Title == finding.Title))
+        {
+            var links = finding.Evidence.Select(e => new Link($"{e.Match.Name} · R{e.Round}", EvidenceDrawer.ReplayLink(e))).ToArray();
+            _items.Add(new(team, finding.Priority.ToString(), finding.Title, finding.SuggestedResponse, links));
+        }
+        return SaveAsync();
+    }
+
+    private Task RemoveAsync(PlanItem item)
+    {
+        _items.Remove(item);
+        return SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", Key, System.Text.Json.JsonSerializer.Serialize(_items));
+            _status = "Saved on this device.";
+        }
+        catch (JSException) { _status = "Changes are only available on this page."; }
+        StateHasChanged();
+    }
+
+    private async Task Print() => await JS.InvokeVoidAsync("print");
+}

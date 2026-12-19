@@ -179,3 +179,64 @@ h1, h2, h3, h4, h5, h6 {
 .workspace[data-theme="cloud"] .strat-map-dark {
     display: none;
 }
+
+@media print {
+    body:has(.game-plan) :is(.mud-appbar, .mud-drawer, .scouting-page > :not(.game-plan)) { display: none !important; }
+    body:has(.game-plan) .mud-main-content { padding: 0 !important; margin: 0 !important; }
+    .game-plan, .game-plan * { color: black !important; background: white !important; box-shadow: none !important; }
+}
+
+.analysis-page {
+    max-width: 1280px;
+    margin: 24px auto;
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+}
+.analysis-page h1 { font-size: clamp(1.6rem, 3vw, 2.25rem); font-weight: 700; }
+.analysis-page h2 { font-size: 1.25rem; font-weight: 650; }
+.analysis-page > *, .analysis-grid > * { min-width: 0; }
+.analysis-page :is(button, a, select, summary, input, textarea):focus-visible,
+.game-plan :focus-visible, .scouting-page select:focus-visible {
+    outline: 3px solid light-dark(#00547a, #78dfff);
+    outline-offset: 3px;
+}
+.analysis-page :is(button, select, summary):where(:not(.tactical-map *)) { min-height: 44px; }
+.analysis-page input[type=range] { width: 100%; accent-color: var(--strat-color-brand); }
+.analysis-page .strat-glass { border: 1px solid var(--strat-color-border); }
+.analysis-page :is(small, a) { color: light-dark(#00547a, #89deff); }
+@media (max-width: 640px) {
+    .analysis-tools > label { flex: 1 1 130px; min-width: 0; }
+    .analysis-tools > button { flex-grow: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .analysis-page *, .game-plan * { animation: none !important; transition: none !important; }
+}
+.analysis-page small { letter-spacing: .08em; }
+.analysis-page p { color: var(--strat-color-text-muted); }
+.analysis-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 16px;
+}
+.analysis-page :is(article, section).strat-glass {
+    min-width: 0;
+    padding: clamp(16px, 2vw, 26px);
+    border-radius: 18px;
+    overflow-wrap: anywhere;
+}
+.analysis-page :is(article, section):not(.tactical-map) > * + * { margin-top: 10px; }
+.analysis-page strong { font: 600 1.4rem var(--strat-font-mono); }
+.analysis-page a { display: inline-block; margin-right: 12px; }
+.analysis-page :is(button, select, textarea, input:not([type=range])):where(:not(.tactical-map *)) {
+    color: inherit;
+    background: var(--strat-color-surface-raised);
+    padding: 9px 14px;
+    border: 1px solid var(--strat-color-border-control);
+    border-radius: 10px;
+    max-width: 100%;
+}
+.analysis-page button:hover { border-color: var(--strat-color-interactive); }
+.analysis-page button:disabled { opacity: .55; cursor: default; }
+.analysis-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.analysis-page label { display: grid; gap: 6px; }

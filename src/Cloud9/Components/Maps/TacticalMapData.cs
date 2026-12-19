@@ -7,7 +7,10 @@ public enum TacticalMapMarkerKind
     AbilityPlacement,
     Operator,
     OpeningDuel,
-    Rotation
+    Rotation,
+    PlayerTeamA,
+    PlayerTeamB,
+    Spike
 }
 
 public sealed record TacticalMapLayer(
@@ -30,7 +33,8 @@ public sealed record TacticalMapEvent(
     double? AreaRadius = null,
     IReadOnlyList<TacticalMapPosition>? Path = null,
     // Clockwise from the top of the rendered artwork.
-    double? CastHeadingDegrees = null);
+    double? CastHeadingDegrees = null,
+    string? BadgeText = null);
 
 // Positions are normalized from the top-left corner of the artwork to its bottom-right corner.
 public sealed record TacticalMapPosition(double X, double Y, bool IsEstimated = false);

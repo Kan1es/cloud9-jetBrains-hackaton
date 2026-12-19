@@ -1,0 +1,68 @@
+@inject IJSRuntime JS
+<details>
+    <summary>Saved filters</summary>
+    <div class="analysis-tools">
+        <label>Preset name <input maxlength="48" @bind="_name" /></label>
+        <button @onclick="Save">Save filters</button>
+        @foreach (var entry in _sets)
+        {
+            <button @onclick="() => Apply.InvokeAsync(entry.Value)">@entry.Key</button>
+            <button aria-label="Delete @entry.Key" @onclick="() => Delete(entry.Key)">Delete</button>
+        }
+    </div>
+    <p role="status">@_message</p>
+</details>
+@code {
+    [Parameter, EditorRequired] public string Scope { get; set; } = "";
+    [Parameter, EditorRequired] public string[] Values { get; set; } = [];
+    [Parameter, EditorRequired] public Func<string[], bool> Valid { get; set; } = default!;
+    [Parameter] public EventCallback<string[]> Apply { get; set; }
+    private readonly Dictionary<string, string[]> _sets = new();
+    private string Key => $"strat.filters.{Scope}.v1";
+    private string _name = "", _message = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", Key);
+            if (json is null) return;
+            var saved = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string[]>>(json);
+            foreach (var (name, values) in saved ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(name) && name.Length <= 48 && values != null && Valid(values))
+                    _sets[name] = values;
+            }
+        }
+        catch (Exception ex) when (ex is JSException or System.Text.Json.JsonException)
+        {
+            _message = "Could not read saved filters.";
+        }
+        StateHasChanged();
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_name) || !Valid(Values)) { _message = "Check preset name and filters."; return; }
+        _sets[_name.Trim()] = Values.ToArray();
+        _name = "";
+        await Persist();
+    }
+
+    private async Task Delete(string name)
+    {
+        _sets.Remove(name);
+        await Persist();
+    }
+
+    private async Task Persist()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", Key, System.Text.Json.JsonSerializer.Serialize(_sets));
+            _message = "Updated on this device.";
+        }
+        catch (JSException) { _message = "Local storage unavailable."; }
+    }
+}

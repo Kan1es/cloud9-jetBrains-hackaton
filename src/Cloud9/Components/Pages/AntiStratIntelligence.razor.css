@@ -1,14 +1,14 @@
 .scouting-page {
     display: grid;
-    gap: var(--strat-space-4);
+    gap: var(--strat-space-3);
     inline-size: 100%;
-    padding-block: var(--strat-space-4) var(--strat-space-8);
+    padding-block: var(--strat-space-3) var(--strat-space-6);
 }
 
 .scouting-command-header {
     display: grid;
-    gap: var(--strat-space-3);
-    padding: var(--strat-space-4);
+    gap: var(--strat-space-2);
+    padding: var(--strat-space-3) var(--strat-space-4);
     border: 1px solid color-mix(in srgb, var(--strat-color-interactive) 24%, var(--strat-color-border));
     border-radius: var(--strat-radius-panel);
     background: radial-gradient(circle at 8% 12%, color-mix(in srgb, var(--strat-color-interactive) 11%, transparent), transparent 55%),
@@ -55,13 +55,15 @@
 
 .scouting-kpis {
     display: grid;
-    grid-template-columns: repeat(4, minmax(6.25rem, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(5.75rem, 1fr);
     gap: var(--strat-space-2);
     margin: 0;
 }
 
 @media (max-width: 720px) {
     .scouting-kpis {
+        grid-auto-flow: row;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         inline-size: 100%;
     }
@@ -99,7 +101,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--strat-space-2) var(--strat-space-4);
-    padding-block-start: var(--strat-space-3);
+    padding-block-start: var(--strat-space-2);
     border-block-start: 1px solid var(--strat-color-border);
 }
 
@@ -333,4 +335,46 @@
 .scouting-evidence li[data-linked="true"] {
     border-color: var(--strat-color-interactive);
     background: var(--strat-color-surface-selected);
+}
+
+.scouting-select-label {
+    display: grid;
+    gap: 2px;
+    font-size: var(--strat-text-label-size);
+    color: var(--strat-color-text-muted);
+}
+
+.scouting-badge[data-live="true"] {
+    border-color: color-mix(in srgb, var(--strat-color-status-success) 55%, transparent);
+    background: color-mix(in srgb, var(--strat-color-status-success) 14%, transparent);
+    color: var(--strat-color-status-success);
+}
+
+.scouting-status {
+    padding: var(--strat-space-3) var(--strat-space-4);
+    border: 1px solid var(--strat-color-border);
+    border-radius: var(--strat-radius-panel);
+}
+
+.scouting-error {
+    border-color: var(--strat-color-status-error);
+    color: var(--strat-color-status-error);
+}
+
+.scouting-rec-list {
+    display: grid;
+    gap: var(--strat-space-3);
+    padding-inline-start: var(--strat-space-4);
+    margin: 0;
+}
+
+.scouting-rec-list li {
+    display: grid;
+    gap: var(--strat-space-2);
+}
+
+.scouting-rec-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--strat-space-2);
 }

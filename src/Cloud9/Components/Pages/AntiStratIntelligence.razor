@@ -1,205 +1,659 @@
 @page "/anti-strat"
 @using System.Globalization
+@using Cloud9.AI
+@using Cloud9.Analytics.Reports
+@using Cloud9.Analytics.Utility.Queries
+@using Cloud9.Api.Endpoints.Utility
+@using Cloud9.Components.Evidence
 @using Cloud9.Components.Maps
+@using Cloud9.Grid
+@using Cloud9.Infrastructure.Evidence
 @using Cloud9.Scouting
-@using Cloud9.Components.Pages.Scouting
+@using DuckDB.NET.Data
+@using Microsoft.AspNetCore.WebUtilities
+@inject GridMatchQueries MatchQueries
+@inject GridReplayReader ReplayReader
+@inject AntiStratReportService ReportService
+@inject EvidenceRecommendationService RecommendationService
+@inject UtilityQueryService UtilityQueries
+@inject IUtilityClusterProvider ClusterProvider
+@implements IDisposable
 
 <PageTitle>Anti-Strat Intelligence | STRAT//IQ</PageTitle>
 
-<ScoutingWorkspace DemoChanged="ShowDemo" />
-@if (_showDemo)
-{
+<EvidenceDrawer @ref="_drawer" />
+
 <div class="scouting-page">
     <header class="scouting-command-header strat-glass">
         <div class="scouting-header-top">
             <div class="scouting-title-block">
-                <p class="scouting-eyebrow strat-number">STRAT//IQ · ANTI-STRAT BRIEFING</p>
+                <p class="scouting-eyebrow strat-number">
+                    @(_useDemo ? "STRAT//IQ · DEMO BRIEFING" : $"STRAT//IQ · GRID SERIES {_selectedSeriesId}")
+                </p>
                 <div class="scouting-title-row">
                     <MudText Typo="Typo.h4" HtmlTag="h1" Class="my-0">Anti-Strat Intelligence</MudText>
-                    <span class="scouting-badge">Demo data</span>
+                    <span class="scouting-badge" data-live="@Pressed(!_useDemo)">
+                        @(_useDemo ? "Demo data" : "Live GRID data")
+                    </span>
                 </div>
                 <p class="scouting-subtitle">
-                    <strong>@Report.Opponent</strong> · @Report.Map · @Report.Side · @FormatDate(Report.PeriodStart) – @FormatDate(Report.PeriodEnd)
+                    @if (_useDemo)
+                    {
+                        <span><strong>@DemoReport.Opponent</strong> · @DemoReport.Map · @DemoReport.Side · @FormatDate(DemoReport.PeriodStart) – @FormatDate(DemoReport.PeriodEnd)</span>
+                    }
+                    else
+                    {
+                        <span><strong>@CurrentTeamName</strong> · @FormatMap(_selectedMapId) · @CurrentSeriesLabel</span>
+                    }
                 </p>
             </div>
 
             <dl class="scouting-kpis" aria-label="Scouting coverage metrics">
-                <div class="scouting-kpi">
-                    <dt>Matches</dt>
-                    <dd class="strat-metric">@Report.Matches.Count</dd>
-                </div>
-                <div class="scouting-kpi">
-                    <dt>Rounds reviewed</dt>
-                    <dd class="strat-metric">@Report.Coverage.Count<span> / @Report.Coverage.Total</span></dd>
-                </div>
-                <div class="scouting-kpi">
-                    <dt>Coverage</dt>
-                    <dd class="strat-metric">@Report.Coverage.Percentage</dd>
-                </div>
-                <div class="scouting-kpi">
-                    <dt>High priority</dt>
-                    <dd class="strat-metric">@Report.HighPriorityCount</dd>
-                </div>
+                @if (_useDemo)
+                {
+                    <div class="scouting-kpi"><dt>Matches</dt><dd class="strat-metric">@DemoReport.Matches.Count</dd></div>
+                    <div class="scouting-kpi"><dt>Rounds reviewed</dt><dd class="strat-metric">@DemoReport.Coverage.Count<span> / @DemoReport.Coverage.Total</span></dd></div>
+                    <div class="scouting-kpi"><dt>Coverage</dt><dd class="strat-metric">@DemoReport.Coverage.Percentage</dd></div>
+                    <div class="scouting-kpi"><dt>High priority</dt><dd class="strat-metric">@DemoReport.HighPriorityCount</dd></div>
+                }
+                else
+                {
+                    var utilityCov = _liveReport?.Coverage.FirstOrDefault(c => c.Section == ReportSection.Utility);
+                    var opCov = _liveReport?.Coverage.FirstOrDefault(c => c.Section == ReportSection.Operator);
+                    var stratCov = _liveReport?.Coverage.FirstOrDefault(c => c.Section == ReportSection.Strategy);
+                    <div class="scouting-kpi"><dt>Eligible rounds</dt><dd class="strat-metric">@(utilityCov?.EligibleRounds ?? 0)</dd></div>
+                    <div class="scouting-kpi"><dt>Utility rounds</dt><dd class="strat-metric">@(utilityCov?.RoundsWithEvidence ?? 0)</dd></div>
+                    <div class="scouting-kpi"><dt>Operator rounds</dt><dd class="strat-metric">@(opCov?.RoundsWithEvidence ?? 0)</dd></div>
+                    <div class="scouting-kpi"><dt>Insights</dt><dd class="strat-metric">@(_liveReport?.Insights.Count ?? 0)</dd></div>
+                    <div class="scouting-kpi"><dt>Strategy rounds</dt><dd class="strat-metric">@(stratCov?.RoundsWithEvidence ?? 0)</dd></div>
+                }
             </dl>
         </div>
 
         <div class="scouting-filter-row" aria-label="Scouting scope and filters">
             <div class="scouting-filter-controls">
-                <div class="scouting-priority-group" role="group" aria-label="Filter findings by priority">
-                    <button type="button" class="scouting-filter-btn"
-                            aria-pressed="@Pressed(_priorityFilter is null)"
-                            @onclick="() => _priorityFilter = null">
-                        All (@Report.Findings.Count)
-                    </button>
-                    <button type="button" class="scouting-filter-btn"
-                            aria-pressed="@Pressed(_priorityFilter == ScoutingPriority.High)"
-                            @onclick="() => _priorityFilter = ScoutingPriority.High">
-                        High (@Report.Findings.Count(f => f.Priority == ScoutingPriority.High))
-                    </button>
-                    <button type="button" class="scouting-filter-btn"
-                            aria-pressed="@Pressed(_priorityFilter == ScoutingPriority.Medium)"
-                            @onclick="() => _priorityFilter = ScoutingPriority.Medium">
-                        Medium (@Report.Findings.Count(f => f.Priority == ScoutingPriority.Medium))
-                    </button>
-                </div>
+                @if (!_useDemo && _localSeries.Count > 0)
+                {
+                    <label class="scouting-select-label">Match
+                        <select class="scouting-filter-btn" value="@_selectedSeriesId" @onchange="ChangeSeriesAsync" disabled="@_busy">
+                            @foreach (var s in _localSeries)
+                            {
+                                <option value="@s.SeriesId">@(s.Team1.Name ?? "Team 1") vs @(s.Team2.Name ?? "Team 2") (@s.SeriesId)</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="scouting-select-label">Team
+                        <select class="scouting-filter-btn" value="@_selectedTeamId" @onchange="ChangeTeamAsync" disabled="@_busy">
+                            @foreach (var team in _seriesTeams)
+                            {
+                                <option value="@team.Id">@team.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="scouting-select-label">Map
+                        <select class="scouting-filter-btn" value="@_selectedMapId" @onchange="ChangeMapAsync" disabled="@_busy">
+                            @foreach (var map in _seriesMaps)
+                            {
+                                <option value="@map">@FormatMap(map)</option>
+                            }
+                        </select>
+                    </label>
+                }
+                else if (_useDemo)
+                {
+                    <div class="scouting-priority-group" role="group" aria-label="Filter findings by priority">
+                        <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_priorityFilter is null)" @onclick="() => _priorityFilter = null">
+                            All (@DemoReport.Findings.Count)
+                        </button>
+                        <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_priorityFilter == ScoutingPriority.High)" @onclick="() => _priorityFilter = ScoutingPriority.High">
+                            High (@DemoReport.Findings.Count(f => f.Priority == ScoutingPriority.High))
+                        </button>
+                        <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_priorityFilter == ScoutingPriority.Medium)" @onclick="() => _priorityFilter = ScoutingPriority.Medium">
+                            Medium (@DemoReport.Findings.Count(f => f.Priority == ScoutingPriority.Medium))
+                        </button>
+                    </div>
+                }
 
-                <button type="button" class="scouting-filter-btn"
-                        aria-pressed="@Pressed(_showCallouts)"
-                        @onclick="() => _showCallouts = !_showCallouts">
+                @if (!_useDemo)
+                {
+                    <div class="scouting-priority-group" role="group" aria-label="Filter insights by section">
+                        <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_sectionFilter is null)" @onclick="() => _sectionFilter = null">
+                            All (@(_liveReport?.Insights.Count ?? 0))
+                        </button>
+                        <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_sectionFilter == ReportSection.Utility)" @onclick="() => _sectionFilter = ReportSection.Utility">
+                            Utility
+                        </button>
+                        <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_sectionFilter == ReportSection.Strategy)" @onclick="() => _sectionFilter = ReportSection.Strategy">
+                            Strategy
+                        </button>
+                        <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_sectionFilter == ReportSection.Operator)" @onclick="() => _sectionFilter = ReportSection.Operator">
+                            Operator
+                        </button>
+                    </div>
+                }
+
+                <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_showCallouts)" @onclick="() => _showCallouts = !_showCallouts">
                     Callouts: @(_showCallouts ? "On" : "Off")
                 </button>
 
-                @if (_priorityFilter is not null)
+                @if (_localSeries.Count > 0)
                 {
-                    <button type="button" class="scouting-filter-reset" @onclick="() => _priorityFilter = null">
-                        Reset filters
+                    <button type="button" class="scouting-filter-btn" aria-pressed="@Pressed(_useDemo)" @onclick="ToggleDemoAsync">
+                        @(_useDemo ? "Switch to GRID" : "Demo view")
                     </button>
                 }
             </div>
 
             <p class="scouting-note">
-                All matches and events are synthetic demo data. Coverage counts reviewed opponent-defense rounds.
+                @(_useDemo
+                    ? "Synthetic demo report enabled. Switch back to GRID to inspect real VCT series."
+                    : "Computed directly from local GRID event feeds, round states, and ability supplements.")
             </p>
         </div>
     </header>
 
-    <div class="scouting-workspace">
-        <div class="scouting-map-pane">
-            <TacticalMap @ref="_tacticalMap"
-                         MapLabel="Ascent · Calibrated GRID coordinates · Demo data"
-                         AspectRatio="@MockScoutingMap.Map.AspectRatio"
-                         Layers="@MockScoutingMap.Layers"
-                         InitialSelectedEventId="@DefaultMapEventId"
-                         SelectedEventIdChanged="OnMapSelectionChanged">
-                <MapArtwork>
-                    <ValorantMapArtwork Map="@MockScoutingMap.Map" ShowCallouts="@_showCallouts" />
-                </MapArtwork>
-            </TacticalMap>
-        </div>
+    @if (_busy)
+    {
+        <p class="scouting-status strat-glass" role="status">Analyzing local GRID feed for @CurrentTeamName on @FormatMap(_selectedMapId)…</p>
+    }
+    @if (_error is not null)
+    {
+        <p class="scouting-status scouting-error strat-glass" role="alert">@_error</p>
+    }
 
-        <section class="scouting-findings-pane" aria-labelledby="scouting-findings-title">
-            <div class="scouting-findings-header">
-                <div>
-                    <h2 id="scouting-findings-title">Scouting findings</h2>
-                    <p class="scouting-context">Select any finding or evidence round to focus it on the map</p>
-                </div>
-                <p class="scouting-context">
-                    Showing <span class="strat-number">@FilteredFindings.Count</span> of <span class="strat-number">@Report.Findings.Count</span>
-                </p>
+    @if (_useDemo)
+    {
+        <Cloud9.Components.Pages.TeamComparison Priority="@(_priorityFilter?.ToString())" />
+        <Cloud9.Components.GamePlan.GamePlan @ref="_plan" />
+        <div class="scouting-workspace">
+            <div class="scouting-map-pane">
+                <TacticalMap @ref="_tacticalMap"
+                             MapLabel="Ascent · Calibrated GRID coordinates · Demo data"
+                             AspectRatio="@MockScoutingMap.Map.AspectRatio"
+                             Layers="@MockScoutingMap.Layers"
+                             InitialSelectedEventId="@DefaultDemoEventId"
+                             SelectedEventIdChanged="OnMapSelectionChanged">
+                    <MapArtwork>
+                        <ValorantMapArtwork Map="@MockScoutingMap.Map" ShowCallouts="@_showCallouts" />
+                    </MapArtwork>
+                </TacticalMap>
             </div>
 
-            <div class="scouting-findings-list">
-                @foreach (var finding in FilteredFindings)
-                {
-                    var isLinked = IsFindingLinked(finding);
-                    <article class="scouting-finding" data-linked="@Pressed(isLinked)">
-                        <header class="scouting-finding-header">
-                            <div>
-                                <h3>@finding.Title</h3>
-                                @if (isLinked)
-                                {
-                                    <p class="scouting-linked-note">Selected on tactical map</p>
-                                }
-                            </div>
+            <section class="scouting-findings-pane" aria-labelledby="scouting-findings-title">
+                <div class="scouting-findings-header">
+                    <div>
+                        <h2 id="scouting-findings-title">Scouting findings</h2>
+                        <p class="scouting-context">Use Inspect on map to locate a finding or View evidence to open a replay.</p>
+                    </div>
+                    <p class="scouting-context">Showing <span class="strat-number">@FilteredDemoFindings.Count</span> of <span class="strat-number">@DemoReport.Findings.Count</span></p>
+                </div>
+                <div class="scouting-findings-list">
+                    @foreach (var finding in FilteredDemoFindings)
+                    {
+                        var isLinked = IsDemoFindingLinked(finding);
+                        <article class="scouting-finding" data-linked="@Pressed(isLinked)">
+                            <header class="scouting-finding-header">
+                                <div>
+                                    <h3>@finding.Title</h3>
+                                    @if (isLinked) { <p class="scouting-linked-note">Selected on tactical map</p> }
+                                </div>
+                                <div class="scouting-finding-actions">
+                                    @if (!string.IsNullOrWhiteSpace(finding.PrimaryMapEventId))
+                                    {
+                                        <button type="button" class="scouting-locate-btn" @onclick="() => FocusMapEventAsync(finding.PrimaryMapEventId)">Inspect on map</button>
+                                    }
+                                    <span class="scouting-badge" data-priority="@finding.Priority">@finding.Priority priority</span>
+                                </div>
+                            </header>
+                            <dl class="scouting-finding-metrics">
+                                <div><dt>Frequency</dt><dd><span class="strat-number">@finding.Frequency.Percentage</span> · @finding.Frequency.Count of @finding.Frequency.Total eligible rounds</dd></div>
+                                <div><dt>Confidence</dt><dd><strong>@finding.Confidence</strong> · @finding.ConfidenceReason</dd></div>
+                            </dl>
+                            <p class="scouting-observation">@finding.Observation</p>
+                            <div class="scouting-response"><h4>Suggested response</h4><p>@finding.SuggestedResponse</p></div>
                             <div class="scouting-finding-actions">
-                                @if (!string.IsNullOrWhiteSpace(finding.PrimaryMapEventId))
-                                {
-                                    <button type="button" class="scouting-locate-btn"
-                                            @onclick="() => FocusMapEventAsync(finding.PrimaryMapEventId)">
-                                        Inspect on map
-                                    </button>
-                                }
-                                <span class="scouting-badge" data-priority="@finding.Priority">@finding.Priority priority</span>
+                                <button type="button" class="scouting-locate-btn" @onclick="() => _drawer?.Show(finding)">View evidence</button>
+                                <button type="button" class="scouting-locate-btn" @onclick="() => _plan!.AddAsync(DemoReport.Opponent, finding)">Add to game plan</button>
                             </div>
-                        </header>
-
-                        <dl class="scouting-finding-metrics">
-                            <div>
-                                <dt>Frequency</dt>
-                                <dd><span class="strat-number">@finding.Frequency.Percentage</span> · @finding.Frequency.Count of @finding.Frequency.Total eligible rounds</dd>
-                            </div>
-                            <div>
-                                <dt>Confidence</dt>
-                                <dd><strong>@finding.Confidence</strong> · @finding.ConfidenceReason</dd>
-                            </div>
-                        </dl>
-
-                        <p class="scouting-observation">@finding.Observation</p>
-
-                        <div class="scouting-response">
-                            <h4>Suggested response</h4>
-                            <p>@finding.SuggestedResponse</p>
-                        </div>
-
-                        <details class="scouting-evidence">
-                            <summary>Evidence examples (@finding.Evidence.Count)</summary>
-                            <ul>
-                                @foreach (var evidence in finding.Evidence)
-                                {
-                                    var isEvidenceLinked = evidence.MapEventId is not null && evidence.MapEventId == _selectedMapEventId;
-                                    <li data-linked="@Pressed(isEvidenceLinked)">
-                                        <div class="scouting-evidence-header">
-                                            <strong>@evidence.Match.Name</strong>
-                                            <div class="scouting-evidence-meta">
-                                                <span class="strat-number">Round @evidence.Round · @evidence.Elapsed.ToString(@"m\:ss", CultureInfo.InvariantCulture) elapsed</span>
-                                                @if (!string.IsNullOrWhiteSpace(evidence.MapEventId))
-                                                {
-                                                    <button type="button" class="scouting-locate-btn scouting-locate-btn-compact"
-                                                            @onclick="() => FocusMapEventAsync(evidence.MapEventId)">
-                                                        Locate on map
-                                                    </button>
-                                                }
-                                            </div>
-                                        </div>
-                                        <p class="scouting-context">@Report.Map · @FormatDate(evidence.Match.Date) · Demo data</p>
-                                        <p>@evidence.Note</p>
-                                    </li>
-                                }
-                            </ul>
-                        </details>
-                    </article>
+                        </article>
+                    }
+                </div>
+            </section>
+        </div>
+    }
+    else if (!_busy && _liveReport is { } report)
+    {
+        <div class="scouting-workspace">
+            <div class="scouting-map-pane">
+                @if (ValorantMapCatalog.TryGet(_selectedMapId, out var map) && map is not null)
+                {
+                    <TacticalMap @key="@($"{_selectedSeriesId}-{_selectedTeamId}-{_selectedMapId}")"
+                                 @ref="_tacticalMap"
+                                 Title="@($"{map.DisplayName} · {CurrentTeamName} Spatial Breakdown")"
+                                 MapLabel="@($"{map.DisplayName} · {_liveMapCastCount} casts · {_liveMapClusterCount} clusters")"
+                                 AspectRatio="@map.AspectRatio"
+                                 Layers="@_liveLayers"
+                                 DefaultHeatmap="@(_liveMapCastCount > 35)"
+                                 DefaultPointsVisible="@(_liveMapCastCount <= 35)"
+                                 SelectedEventIdChanged="OnMapSelectionChanged">
+                        <MapArtwork>
+                            <ValorantMapArtwork Map="@map" ShowCallouts="@_showCallouts" />
+                        </MapArtwork>
+                    </TacticalMap>
+                }
+                else
+                {
+                    <p class="scouting-status strat-glass">Map artwork is unavailable for @FormatMap(_selectedMapId).</p>
                 }
             </div>
-        </section>
-    </div>
+
+            <section class="scouting-findings-pane" aria-labelledby="live-findings-title">
+                <div class="scouting-findings-header">
+                    <div>
+                        <h2 id="live-findings-title">GRID Scouting Insights</h2>
+                        <p class="scouting-context">Patterns extracted from series @_selectedSeriesId for @CurrentTeamName.</p>
+                    </div>
+                    <p class="scouting-context">
+                        Showing <span class="strat-number">@FilteredLiveInsights.Count</span> of <span class="strat-number">@report.Insights.Count</span>
+                    </p>
+                </div>
+
+                @if (report.Recommendations.Count > 0)
+                {
+                    <div class="scouting-finding">
+                        <header class="scouting-finding-header">
+                            <h3>Counter Recommendations</h3>
+                            <span class="scouting-badge" data-priority="High">@report.Recommendations.Count prioritized</span>
+                        </header>
+                        <ol class="scouting-rec-list">
+                            @foreach (var rec in report.Recommendations)
+                            {
+                                <li>
+                                    <p>@rec.Text</p>
+                                    @if (rec.Evidence.Count > 0)
+                                    {
+                                        <div class="scouting-rec-links">
+                                            @foreach (var evId in rec.Evidence.Take(4))
+                                            {
+                                                if (_liveEvidenceById.TryGetValue(evId, out var ev))
+                                                {
+                                                    <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ReplayPageUrl(ev)">
+                                                        @FormatRoundLabel(ev.Id.Round.RoundId) · @ResolvePlayerName(ev.ActorId)
+                                                    </a>
+                                                }
+                                            }
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                    </div>
+                }
+
+                <div class="scouting-findings-list">
+                    @foreach (var insight in FilteredLiveInsights)
+                    {
+                        var pct = string.Create(CultureInfo.InvariantCulture, $"{insight.Frequency * 100:0}%");
+                        var mapEventId = FindMapEventForInsight(insight);
+                        var isLinked = mapEventId is not null && mapEventId == _selectedMapEventId;
+                        <article class="scouting-finding" data-linked="@Pressed(isLinked)">
+                            <header class="scouting-finding-header">
+                                <div>
+                                    <h3>@FormatPattern(insight.Pattern)</h3>
+                                    @if (isLinked) { <p class="scouting-linked-note">Selected on tactical map</p> }
+                                </div>
+                                <div class="scouting-finding-actions">
+                                    @if (mapEventId is not null)
+                                    {
+                                        <button type="button" class="scouting-locate-btn" @onclick="() => FocusMapEventAsync(mapEventId)">
+                                            Inspect on map
+                                        </button>
+                                    }
+                                    <span class="scouting-badge" data-priority="@(insight.Frequency >= 0.5 ? "High" : "Medium")">@insight.Section</span>
+                                </div>
+                            </header>
+
+                            <dl class="scouting-finding-metrics">
+                                <div>
+                                    <dt>Frequency</dt>
+                                    <dd><span class="strat-number">@pct</span> · @insight.ObservedRounds of @insight.EligibleRounds eligible rounds</dd>
+                                </div>
+                                <div>
+                                    <dt>Evidence count</dt>
+                                    <dd><span class="strat-number">@insight.Evidence.Count</span> recorded GRID event(s)</dd>
+                                </div>
+                            </dl>
+
+                            <details class="scouting-evidence">
+                                <summary>Evidence rounds (@insight.Evidence.Count)</summary>
+                                <ul>
+                                    @foreach (var ev in insight.Evidence.Take(15))
+                                    {
+                                        var actor = ResolvePlayerName(ev.ActorId);
+                                        <li>
+                                            <div class="scouting-evidence-header">
+                                                <strong>@FormatEventType(ev.Type) · @actor</strong>
+                                                <div class="scouting-evidence-meta">
+                                                    <span class="strat-number">@ev.Cursor.OccurredAt.ToString("HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)</span>
+                                                    <a class="scouting-locate-btn scouting-locate-btn-compact" href="@ReplayPageUrl(ev)">Open 2D Replay</a>
+                                                </div>
+                                            </div>
+                                            <p class="scouting-context">@FormatRoundLabel(ev.Id.Round.RoundId)</p>
+                                        </li>
+                                    }
+                                </ul>
+                            </details>
+                        </article>
+                    }
+                </div>
+            </section>
+        </div>
+    }
 </div>
-}
 
 @code {
-    private const string DefaultMapEventId = "b-place-molly";
+    [SupplyParameterFromQuery(Name = "seriesId")] public string? QuerySeriesId { get; set; }
+    [SupplyParameterFromQuery(Name = "teamId")] public string? QueryTeamId { get; set; }
+    [SupplyParameterFromQuery(Name = "map")] public string? QueryMap { get; set; }
 
+    private const string DefaultDemoEventId = "b-place-molly";
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _loadCts;
+
+    private EvidenceDrawer? _drawer;
+    private Cloud9.Components.GamePlan.GamePlan? _plan;
     private TacticalMap? _tacticalMap;
+
+    private IReadOnlyList<GridLocalSeries> _localSeries = [];
+    private IReadOnlyList<TeamChoice> _seriesTeams = [];
+    private IReadOnlyList<string> _seriesMaps = [];
+    private Dictionary<string, string> _playerNames = new(StringComparer.Ordinal);
+
+    private string _selectedSeriesId = "";
+    private string _selectedTeamId = "";
+    private string _selectedMapId = "";
+    private string? _lastParamSignature;
+    private bool _useDemo;
+    private bool _busy;
+    private string? _error;
+
+    private AntiStratReport? _liveReport;
+    private Dictionary<EvidenceEventId, PatternEvidenceEvent> _liveEvidenceById = [];
+    private IReadOnlyList<TacticalMapLayer> _liveLayers = [];
+    private int _liveMapCastCount;
+    private int _liveMapClusterCount;
+
+    private ReportSection? _sectionFilter;
     private ScoutingPriority? _priorityFilter;
     private bool _showCallouts = true;
-    private bool _showDemo = true;
-    private void ShowDemo(bool value) => _showDemo = value;
-    private string? _selectedMapEventId = DefaultMapEventId;
+    private string? _selectedMapEventId;
 
-    private static OpponentScoutingReport Report => MockOpponentScoutingReport.Report;
+    private static OpponentScoutingReport DemoReport => DemoScouting.Get(false);
 
-    private IReadOnlyList<ScoutingFinding> FilteredFindings => _priorityFilter is { } priority
-        ? Report.Findings.Where(finding => finding.Priority == priority).ToList()
-        : Report.Findings;
+    private IReadOnlyList<ScoutingFinding> FilteredDemoFindings => _priorityFilter is { } priority
+        ? DemoReport.Findings.Where(f => f.Priority == priority).ToList()
+        : DemoReport.Findings;
+
+    private IReadOnlyList<ReportInsight> FilteredLiveInsights => _liveReport is null
+        ? []
+        : (_sectionFilter is { } sec
+            ? _liveReport.Insights.Where(i => i.Section == sec).ToList()
+            : _liveReport.Insights);
+
+    private string CurrentTeamName =>
+        _seriesTeams.FirstOrDefault(t => t.Id == _selectedTeamId)?.Name ?? $"Team {_selectedTeamId}";
+
+    private string CurrentSeriesLabel
+    {
+        get
+        {
+            var s = _localSeries.FirstOrDefault(x => x.SeriesId == _selectedSeriesId);
+            return s is null ? "" : $"{s.Team1.Name ?? "Team 1"} vs {s.Team2.Name ?? "Team 2"}";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_localSeries.Count == 0)
+        {
+            try
+            {
+                _localSeries = MatchQueries.ListLocalSeries(ReplayReader, _lifetime.Token);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DuckDBException)
+            {
+                _localSeries = [];
+            }
+        }
+
+        if (_localSeries.Count == 0)
+        {
+            _useDemo = true;
+            _selectedMapEventId = DefaultDemoEventId;
+            return;
+        }
+
+        var targetSeries = !string.IsNullOrWhiteSpace(QuerySeriesId) && _localSeries.Any(s => s.SeriesId == QuerySeriesId.Trim())
+            ? QuerySeriesId.Trim()
+            : _localSeries[0].SeriesId;
+
+        var sig = $"{targetSeries}|{QueryTeamId}|{QueryMap}";
+        if (_lastParamSignature == sig) return;
+        _lastParamSignature = sig;
+
+        ConfigureSeriesChoices(targetSeries, QueryTeamId, QueryMap);
+        await LoadLiveAsync();
+    }
+
+    private void ConfigureSeriesChoices(string seriesId, string? preferredTeamId, string? preferredMap)
+    {
+        _selectedSeriesId = seriesId;
+        var series = _localSeries.First(s => s.SeriesId == seriesId);
+
+        var teams = new List<TeamChoice>();
+        if (!string.IsNullOrWhiteSpace(series.Team1.Id))
+            teams.Add(new(series.Team1.Id!, series.Team1.Name ?? $"Team {series.Team1.Id}"));
+        if (!string.IsNullOrWhiteSpace(series.Team2.Id) && teams.All(t => t.Id != series.Team2.Id))
+            teams.Add(new(series.Team2.Id!, series.Team2.Name ?? $"Team {series.Team2.Id}"));
+        _seriesTeams = teams;
+
+        var defaultTeam = (!string.IsNullOrWhiteSpace(preferredTeamId)
+            ? teams.FirstOrDefault(t => t.Id == preferredTeamId.Trim())
+            : teams.FirstOrDefault(t => !t.Name.Contains("Cloud9", StringComparison.OrdinalIgnoreCase)))
+            ?? teams.FirstOrDefault();
+        _selectedTeamId = defaultTeam?.Id ?? "";
+
+        var maps = series.Games
+            .Where(g => g.SessionValid != false && !string.IsNullOrWhiteSpace(g.Map))
+            .Select(g => g.Map!.Trim().ToLowerInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (maps.Length == 0)
+        {
+            maps = series.Games.Where(g => !string.IsNullOrWhiteSpace(g.Map))
+                .Select(g => g.Map!.Trim().ToLowerInvariant())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        _seriesMaps = maps;
+        _selectedMapId = (!string.IsNullOrWhiteSpace(preferredMap) && maps.Contains(preferredMap.Trim(), StringComparer.OrdinalIgnoreCase))
+            ? preferredMap.Trim().ToLowerInvariant()
+            : maps.FirstOrDefault() ?? "ascent";
+    }
+
+    private Task ChangeSeriesAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _selectedSeriesId) return Task.CompletedTask;
+        ConfigureSeriesChoices(next, null, null);
+        return LoadLiveAsync();
+    }
+
+    private Task ChangeTeamAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _selectedTeamId) return Task.CompletedTask;
+        _selectedTeamId = next;
+        return LoadLiveAsync();
+    }
+
+    private Task ChangeMapAsync(ChangeEventArgs args)
+    {
+        var next = args.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(next) || next == _selectedMapId) return Task.CompletedTask;
+        _selectedMapId = next;
+        return LoadLiveAsync();
+    }
+
+    private async Task ToggleDemoAsync()
+    {
+        _useDemo = !_useDemo;
+        if (_useDemo)
+        {
+            _selectedMapEventId = DefaultDemoEventId;
+        }
+        else if (_liveReport is null && _localSeries.Count > 0)
+        {
+            await LoadLiveAsync();
+        }
+    }
+
+    private async Task LoadLiveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedSeriesId) || string.IsNullOrWhiteSpace(_selectedTeamId)) return;
+
+        _loadCts?.Cancel();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _loadCts = cts;
+        var token = cts.Token;
+
+        _busy = true;
+        _error = null;
+        _selectedMapEventId = null;
+
+        try
+        {
+            var roster = MatchQueries.ListRoster(_selectedSeriesId, null, token);
+            _playerNames = roster
+                .Where(r => !string.IsNullOrWhiteSpace(r.PlayerName))
+                .GroupBy(r => r.PlayerId, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().PlayerName!, StringComparer.Ordinal);
+
+            var built = await ReportService.BuildAsync(_selectedSeriesId, _selectedTeamId, _selectedMapId, token);
+            var prioritized = await RecommendationService.PrioritizeAsync(built, token);
+            token.ThrowIfCancellationRequested();
+
+            _liveReport = prioritized;
+            _liveEvidenceById = prioritized.Insights
+                .SelectMany(i => i.Evidence)
+                .DistinctBy(e => e.Id)
+                .ToDictionary(e => e.Id);
+
+            await BuildLiveMapLayersAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or DuckDBException)
+        {
+            _error = "Could not build GRID anti-strat report for the selected match.";
+        }
+        finally
+        {
+            if (_loadCts == cts) { _loadCts = null; _busy = false; }
+        }
+    }
+
+    private async Task BuildLiveMapLayersAsync(CancellationToken token)
+    {
+        _liveLayers = [];
+        _liveMapCastCount = 0;
+        _liveMapClusterCount = 0;
+
+        if (!ValorantMapCatalog.TryGet(_selectedMapId, out var map) || map is null) return;
+
+        var filter = new UtilityFilter
+        {
+            SeriesId = _selectedSeriesId,
+            TeamId = _selectedTeamId,
+            Map = map.Id,
+            BuyPhase = false,
+            HasPosition = true
+        };
+
+        var casts = UtilityQueries.ListCasts(filter, 250, 0, requireRound: true, token);
+        var castEvents = new List<TacticalMapEvent>();
+        foreach (var cast in casts.Items)
+        {
+            if (cast.Position is not { } pos || cast.RoundTimeMs is null || cast.RoundTimeMs < 0) continue;
+            var world = new ValorantWorldPosition(pos.X, pos.Y, pos.Z);
+            if (!map.TryWorldToNormalized(world, cast.IsEstimatedPosition, out var norm) || norm is null) continue;
+
+            var heading = cast.View is { } view ? map.ProjectHeading(world, view.X, view.Y) : null;
+            var ability = cast.AbilityName ?? cast.AbilityId ?? "Ability";
+            var player = cast.PlayerName ?? ResolvePlayerName(cast.PlayerId);
+            castEvents.Add(new TacticalMapEvent(
+                $"cast-{cast.Id}",
+                $"{cast.Agent ?? "Agent"} · {ability}",
+                $"{player} · Round {cast.RoundNumber?.ToString(CultureInfo.InvariantCulture) ?? "?"}",
+                $"Recorded cast on {map.DisplayName} ({cast.Side ?? "side unknown"}, quality: {cast.Quality}).",
+                norm,
+                TacticalMapMarkerKind.AbilityCast,
+                cast.Agent,
+                ability,
+                world,
+                CastHeadingDegrees: heading));
+        }
+
+        var clusters = await ClusterProvider.ListAsync(filter, 30, 0, token);
+        var clusterEvents = new List<TacticalMapEvent>();
+        foreach (var cluster in clusters.Items)
+        {
+            if (!map.TryWorldToNormalized(cluster.Centroid.X, cluster.Centroid.Y, isEstimated: true, out var pos) || pos is null) continue;
+            var world = new ValorantWorldPosition(cluster.Centroid.X, cluster.Centroid.Y);
+            var abilityLabel = string.IsNullOrWhiteSpace(cluster.AbilityId)
+                ? "Cluster"
+                : FormatPattern(cluster.AbilityId);
+            clusterEvents.Add(new TacticalMapEvent(
+                $"cluster-{cluster.Id}",
+                $"{cluster.Agent ?? "Agent"} · {abilityLabel}",
+                $"{cluster.CastCount} casts · {cluster.RoundCount} rounds",
+                $"DBSCAN spatial cluster on {cluster.Map} across {cluster.RoundCount} rounds.",
+                pos,
+                TacticalMapMarkerKind.AbilityPlacement,
+                cluster.Agent,
+                abilityLabel,
+                world,
+                AreaRadius: 0.038));
+        }
+
+        _liveMapCastCount = castEvents.Count;
+        _liveMapClusterCount = clusterEvents.Count;
+
+        var layers = new List<TacticalMapLayer>();
+        if (castEvents.Count > 0)
+            layers.Add(new("ability-casts", "Ability casts", castEvents, TacticalMapMarkerKind.AbilityCast));
+        if (clusterEvents.Count > 0)
+            layers.Add(new("ability-placements", "Utility clusters", clusterEvents, TacticalMapMarkerKind.AbilityPlacement));
+
+        _liveLayers = layers;
+        _selectedMapEventId = clusterEvents.FirstOrDefault()?.Id ?? castEvents.FirstOrDefault()?.Id;
+    }
+
+    private string? FindMapEventForInsight(ReportInsight insight)
+    {
+        if (insight.Section != ReportSection.Utility) return null;
+        var pattern = insight.Pattern.Replace('-', ' ');
+        foreach (var layer in _liveLayers.OrderByDescending(l => l.Id == "ability-placements"))
+        {
+            var match = layer.Events.FirstOrDefault(e =>
+                (e.Ability is not null && (e.Ability.Equals(insight.Pattern, StringComparison.OrdinalIgnoreCase)
+                    || e.Ability.Replace('-', ' ').Equals(pattern, StringComparison.OrdinalIgnoreCase)))
+                || e.Title.Contains(pattern, StringComparison.OrdinalIgnoreCase));
+            if (match is not null) return match.Id;
+        }
+        return null;
+    }
 
     private void OnMapSelectionChanged(string? eventId) => _selectedMapEventId = eventId;
 
@@ -211,12 +665,57 @@
         }
     }
 
-    private bool IsFindingLinked(ScoutingFinding finding) =>
+    private bool IsDemoFindingLinked(ScoutingFinding finding) =>
         _selectedMapEventId is not null && (
             finding.PrimaryMapEventId == _selectedMapEventId ||
             finding.Evidence.Any(evidence => evidence.MapEventId == _selectedMapEventId));
 
+    private string ResolvePlayerName(string? playerId) =>
+        playerId is not null && _playerNames.TryGetValue(playerId, out var name) ? name : playerId ?? "Team";
+
+    private static string ReplayPageUrl(PatternEvidenceEvent ev) => QueryHelpers.AddQueryString("/tactical-replay",
+        new Dictionary<string, string?>
+        {
+            ["seriesId"] = ev.Id.Round.SeriesId,
+            ["session"] = ev.Id.Round.Session.ToString(CultureInfo.InvariantCulture),
+            ["gameId"] = ev.Id.Round.GameId,
+            ["roundId"] = ev.Id.Round.RoundId,
+            ["eventId"] = ev.Id.EventId
+        });
+
+    private static string FormatMap(string? map) => string.IsNullOrWhiteSpace(map)
+        ? "Unknown"
+        : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(map.Trim().ToLowerInvariant());
+
+    private static string FormatPattern(string pattern) =>
+        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(pattern.Replace('-', ' '));
+
+    private static string FormatRoundLabel(string roundId) =>
+        roundId.StartsWith("round-", StringComparison.OrdinalIgnoreCase)
+            ? $"Round {roundId[6..]}"
+            : $"Round {roundId}";
+
+    private static string FormatEventType(string type) => type switch
+    {
+        "player-used-ability" => "Ability cast",
+        "player-killed-player" => "Elimination",
+        "player-teamkilled-player" => "Team kill",
+        "player-completed-plantBomb" or "team-completed-plantBomb" => "Spike plant",
+        "player-completed-defuseBomb" or "team-completed-defuseBomb" => "Spike defuse",
+        "player-completed-explodeBomb" or "team-completed-explodeBomb" => "Spike detonation",
+        _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(type.Replace('-', ' '))
+    };
+
     private static string FormatDate(DateOnly date) => date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
 
     private static string Pressed(bool pressed) => pressed ? "true" : "false";
+
+    public void Dispose()
+    {
+        _loadCts?.Cancel();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record TeamChoice(string Id, string Name);
 }

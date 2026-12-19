@@ -1,0 +1,42 @@
+@page "/demo"
+@inject IJSRuntime JS
+<PageTitle>Coach walkthrough | STRAT//IQ</PageTitle>
+<div class="analysis-page">
+    <small>COACH WALKTHROUGH · DEMO DATA</small>
+    <h1>Prepare for Northwind Five</h1>
+    @if (_show)
+    {
+        <div class="analysis-tools">
+            <span>Start with one finding and follow its evidence to a round.</span>
+            <button @onclick="Skip">Skip tips</button>
+        </div>
+    }
+    else { <button @onclick="Repeat">Show tips again</button> }
+    <div class="analysis-grid" hidden="@(!_show)" style="@(_show ? null : "display:none")">
+        <article class="strat-glass"><h2>Review Ascent</h2><p>Open the opponent report and filter by High priority to isolate early B Main utility.</p></article>
+        <article class="strat-glass"><h2>Verify the timing</h2><p>Select View evidence, then Open replay. Check the first cast at eight seconds and return to the report.</p></article>
+        <article class="strat-glass"><h2>Prepare a response</h2><p>Choose Add to game plan. Record a team call in Notes and print the plan.</p></article>
+    </div>
+    <a href="anti-strat">Open opponent report</a>
+</div>
+
+@code {
+    private bool _show = true;
+    private const string Key = "strat.tour.dismissed";
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { _show = await JS.InvokeAsync<string?>("localStorage.getItem", Key) != "yes"; }
+        catch (JSException) { _show = true; }
+        StateHasChanged();
+    }
+
+    private Task Skip() => SetVisibility(false);
+    private Task Repeat() => SetVisibility(true);
+    private async Task SetVisibility(bool show)
+    {
+        _show = show;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", Key, show ? "no" : "yes"); }
+        catch (JSException) { /* The tour still works for the current visit. */ }
+    }
+}

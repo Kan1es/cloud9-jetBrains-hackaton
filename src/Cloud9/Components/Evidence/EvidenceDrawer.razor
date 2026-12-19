@@ -1,0 +1,36 @@
+@using Cloud9.Scouting
+@using System.Globalization
+<MudDrawer Anchor="Anchor.End" Variant="DrawerVariant.Temporary" @bind-Open="_open" Width="min(420px, 96vw)">
+    <div class="pa-5">
+        <MudButton OnClick="Close">Close evidence</MudButton>
+        <h2>@_finding?.Title</h2>
+        @if (_finding is { } finding)
+        {
+            @foreach (var entry in finding.Evidence)
+            {
+                <article class="strat-glass pa-4 my-4">
+                    <strong>@entry.Match.Name</strong>
+                    <p>Ascent · Round @entry.Round · @entry.Elapsed.ToString(@"m\:ss")</p>
+                    <p>@entry.Note</p>
+                    <MudButton Href="@ReplayLink(entry)" Color="Color.Primary">Open replay</MudButton>
+                </article>
+            }
+        }
+    </div>
+</MudDrawer>
+
+@code {
+    private bool _open;
+    private ScoutingFinding? _finding;
+    internal void Show(ScoutingFinding finding)
+    {
+        _finding = finding;
+        _open = true;
+        StateHasChanged();
+    }
+
+    private void Close() => _open = false;
+
+    internal static string ReplayLink(ScoutingEvidence entry) =>
+        FormattableString.Invariant($"tactical-replay?series=demo-{entry.Match.Date:yyyyMMdd}&session=1&game=ascent-1&round={entry.Round}&ms={entry.Elapsed.Ticks / TimeSpan.TicksPerMillisecond}");
+}
